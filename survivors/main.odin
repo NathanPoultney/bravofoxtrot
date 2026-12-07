@@ -60,9 +60,11 @@ on_step :: proc(dt: f32) {
     update_render_scale()
     mouse, _ := slate.get_mouse_virtual_position(scene_canvas)
     g.mouse = mouse / render_scale
+    update_touch()
     g.mouse_moved = g.mouse != g.last_mouse
     g.last_mouse = g.mouse
     update_nav()
+    g.nav.pause |= touch.pause_pressed
     update_toasts(dt)
 
     if g.screen == .Playing && g.nav.pause && !run.over {
@@ -130,6 +132,7 @@ on_draw :: proc(dt, alpha: f32) {
         draw_world()
         draw_hud()
         draw_chat()
+        draw_touch_controls()
         bloom_value = run.bloom_shown
         whiteout = run.whiteout
     }
@@ -168,6 +171,8 @@ on_draw :: proc(dt, alpha: f32) {
     }
 
     draw_toasts()
+    draw_rotate_hint()
+    touch_frame_done()
 
     level := bloom_level_at(visual_bloom(bloom_value))
     draw_bloom_extras(level, g.time)

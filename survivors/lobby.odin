@@ -63,15 +63,23 @@ draw_join_code :: proc() {
 
     slate.draw_rectangle(Rectangle{0, 0, f32(VIRTUAL_W), f32(VIRTUAL_H)}, {14, 16, 22, 255})
     cx := SCREEN_CENTRE.x
-    text_centred(font_black, "Join a game", {cx, 130}, 40, COL_TEXT)
-    text_centred(font_regular, "type the 4-character code your host is showing", {cx, 184}, 16, COL_DIM)
+    // Touch screens have no keyboard, so the layout makes room for a keypad
+    keypad := touch.used
+    title_y: f32 = keypad ? 30 : 130
+    box_y: f32 = keypad ? 124 : 240
+    join_y: f32 = keypad ? 560 : 380
+    text_centred(font_black, "Join a game", {cx, title_y}, 40, COL_TEXT)
+    text_centred(font_regular, keypad ? "tap in the 4-character code your host is showing" : "type the 4-character code your host is showing", {cx, title_y + 54}, 16, COL_DIM)
 
     // Four boxes
     box: f32 = 84
     gap: f32 = 18
     x0 := cx - (box * 4 + gap * 3) * 0.5
+    if keypad {
+        draw_code_keypad(cx, box_y, x0 + box * 4 + gap * 3)
+    }
     for i in 0 ..< 4 {
-        r := Rectangle{x0 + f32(i) * (box + gap), 240, box, box + 10}
+        r := Rectangle{x0 + f32(i) * (box + gap), box_y, box, box + 10}
         current := i == net.code_len
         slate.draw_rectangle_rounded(r, 0.2, 8, COL_PANEL)
         slate.draw_rectangle_rounded_outline(r, 0.2, 8, 2, current ? COL_SUN : COL_LINE)
@@ -85,16 +93,49 @@ draw_join_code :: proc() {
 
     menu_begin(2)
     ready := net.code_len == 4
-    if (menu_button({cx - 150, 380, 300, 50}, ready ? "Join" : "Join (type the code)", 0, true) || (slate.is_key_pressed(.ENTER) && !ui_consumed)) && ready {
+    if (menu_button({cx - 150, join_y, 300, 50}, ready ? "Join" : "Join (type the code)", 0, true) || (slate.is_key_pressed(.ENTER) && !ui_consumed)) && ready {
         ui_consume()
         net_join_start()
         return
     }
-    if menu_button({cx - 150, 444, 300, 46}, "Back", 1) || g.nav.back {
+    if menu_button({cx - 150, join_y + 64, 300, 46}, "Back", 1) || g.nav.back {
         ui_consume()
         set_screen(.Online)
         g.menu_index = 1
         return
+    }
+}
+
+// Letter keys under the code boxes, plus a delete key beside them
+draw_code_keypad :: proc(cx, box_y, boxes_right: f32) {
+    key_w: f32 = 70
+    key_h: f32 = 52
+    key_gap: f32 = 10
+    columns :: 8
+    kx := cx - (key_w * columns + key_gap * (columns - 1)) * 0.5
+    ky := box_y + 124
+    letters := CODE_ALPHABET
+    for i in 0 ..< len(letters) {
+        r := Rectangle{kx + f32(i % columns) * (key_w + key_gap), ky + f32(i / columns) * (key_h + key_gap), key_w, key_h}
+        pressed := point_in_rect(g.mouse, r) && mouse_clicked()
+        slate.draw_rectangle_rounded(r, 0.25, 8, pressed ? Colour{74, 82, 94, 255} : COL_PANEL)
+        slate.draw_rectangle_rounded_outline(r, 0.25, 8, 1, COL_LINE)
+        text_centred(font_black, letters[i:i + 1], {r.x + key_w * 0.5, r.y + 12}, 26, COL_TEXT)
+        if pressed && net.code_len < 4 {
+            net.code_entry[net.code_len] = letters[i]
+            net.code_len += 1
+            audio_play(.Click, 0.6)
+            ui_consume()
+        }
+    }
+    del := Rectangle{boxes_right + 22, box_y + 20, 84, 54}
+    slate.draw_rectangle_rounded(del, 0.25, 8, COL_PANEL)
+    slate.draw_rectangle_rounded_outline(del, 0.25, 8, 1, COL_LINE)
+    text_centred(font_bold, "Delete", {del.x + del.width * 0.5, del.y + 17}, 18, COL_TEXT)
+    if point_in_rect(g.mouse, del) && mouse_clicked() && net.code_len > 0 {
+        net.code_len -= 1
+        audio_play(.Click, 0.5)
+        ui_consume()
     }
 }
 

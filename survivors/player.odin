@@ -109,6 +109,7 @@ read_move :: proc(p: ^Player) -> Vector2 {
         if slate.is_key_down(.D) || slate.is_key_down(.RIGHT) {move.x += 1}
         if slate.is_key_down(.W) || slate.is_key_down(.UP) {move.y -= 1}
         if slate.is_key_down(.S) || slate.is_key_down(.DOWN) {move.y += 1}
+        move += touch.stick
         pad = 0
     }
     if slate.is_gamepad_connected(pad) {

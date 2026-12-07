@@ -134,6 +134,7 @@ and the score multiplier with it. Survive 15 minutes, and three bosses, until Sh
 Friday.
 
 - Controls: WASD, the arrow keys or a gamepad. The mouse works in menus.
+- Touch screens (web): drag anywhere to move with a floating joystick, tap the II button to pause, and tap through menus. Join codes get an on-screen keypad. The first tap asks for full screen (and landscape, where the browser allows it).
 - Drop-in co-op: extra gamepads join at any time by pressing Start, up to four players.
 - Online co-op (web version only): **Play online > Host a game** shows a 4-character code.
   Friends choose **Join with a code** and type it in, before or during a run. The host's

@@ -80,7 +80,11 @@ draw_title :: proc() {
     unlocked, total := achievement_count()
     best: [16]u8
     text_centred(font_regular, fmt.bprintf(stats[:], "High score %d   |   Best time %s   |   Achievements %d/%d", save.high_score, format_clock(save.best_time, best[:]), unlocked, total), {cx, 560}, 15, COL_DIM)
-    text_centred(font_regular, "Move: WASD / arrows / left stick   |   Weapons fire on their own   |   Pause: Esc / Start", {cx, 590}, 14, COL_DIM)
+    if touch.used {
+        text_centred(font_regular, "Move: drag anywhere with your thumb   |   Weapons fire on their own   |   Pause: the II button", {cx, 590}, 14, COL_DIM)
+    } else {
+        text_centred(font_regular, "Move: WASD / arrows / left stick   |   Weapons fire on their own   |   Pause: Esc / Start", {cx, 590}, 14, COL_DIM)
+    }
     when ONLINE_SUPPORTED {
         text_centred(font_regular, "Extra controllers can drop in with Start, or play online with friends using a code", {cx, 612}, 14, COL_DIM)
     } else {
@@ -102,7 +106,7 @@ draw_how_to :: proc() {
     panel(r)
     draw_label(font_black, "How to play", {r.x + 24, r.y + 20}, 24, COL_TEXT)
     lines := [?]string {
-        "Move with WASD, the arrow keys or a left stick. Your weapons fire by themselves.",
+        "Move with WASD, the arrow keys, a left stick, or on a touch screen by dragging your thumb. Your weapons fire by themselves.",
         "Defeated enemies drop lumens. Collect them to level up and pick a graphics setting to turn up.",
         "Every level-up also turns the bloom up, and the score multiplier with it. By level 30 you're staring into the sun.",
         "Elites and bosses drop GPUs. Max a weapon and its partner setting, then open a GPU to evolve it.",

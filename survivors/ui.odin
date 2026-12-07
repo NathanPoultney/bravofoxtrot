@@ -71,7 +71,9 @@ ui_consume :: proc() {
 }
 
 mouse_clicked :: proc() -> bool {
-    return !ui_consumed && slate.is_mouse_button_pressed(.LEFT)
+    // A finger tap, or a real click (raylib also turns touches into clicks, so
+    // those are ignored while the screen is being touched)
+    return !ui_consumed && (touch.tap || (slate.is_mouse_button_pressed(.LEFT) && !touch_recent()))
 }
 
 menu_button :: proc(rect: Rectangle, label: string, index: int, primary := false) -> bool {

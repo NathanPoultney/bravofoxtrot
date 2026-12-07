@@ -53,11 +53,13 @@ if ($Game -eq 'survivors') {
     Set-Content $shell $html -NoNewline
 }
 
-# Extra JS for games that have it (Bloom Survivors: WebRTC online play)
+# Extra JS for games that have it (Bloom Survivors: WebRTC online play, touch)
 $extraLibs = @()
 $gameWeb = Join-Path $root "$Game\web"
-if (Test-Path (Join-Path $gameWeb 'net_library.js')) {
-    $extraLibs = @('--js-library', (Join-Path $gameWeb 'net_library.js'))
+if (Test-Path $gameWeb) {
+    foreach ($lib in Get-ChildItem $gameWeb -Filter '*_library.js') {
+        $extraLibs += @('--js-library', $lib.FullName)
+    }
 }
 
 # 4. Link with Emscripten + raylib (web) + Lua
