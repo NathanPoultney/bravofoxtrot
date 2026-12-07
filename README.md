@@ -93,7 +93,8 @@ Desktop (Linux). Same output folder and options:
 ```
 
 Tested on Ubuntu under WSL2 (WSLg). To ship the Linux version, copy the `bravofoxtrot`
-binary along with its `content/` folder.
+binary along with its `content/` folder. (Bloom Survivors builds the same way: see
+[Bloom Survivors](#bloom-survivors) below.)
 
 Saves go to `%APPDATA%\slate` on Windows and `~/.local/share/slate` on Linux
 (`$XDG_DATA_HOME/slate` if set).
@@ -156,10 +157,22 @@ Build it with the same scripts, adding the game name:
 ```
 
 ```bash
-./build_desktop.sh --game survivors    # -> build/desktop-survivors/bloomsurvivors
+./build_desktop.sh --game survivors              # debug build, runs it
+./build_desktop.sh --game survivors --no-run     # build only
+./build_desktop.sh --game survivors --release    # optimised
+# -> build/desktop-survivors/bloomsurvivors
 ```
 
 Leaving the game name out builds Don't Quote Me On That, as before.
+
+On Linux, Bloom Survivors needs nothing beyond the Don't Quote Me On That setup above:
+Odin in `tools/odin`, clang, and `libx11-dev libgl-dev` to build; X11 (or XWayland),
+OpenGL and PulseAudio or ALSA to run. Lua and raylib are linked statically, so to ship it
+copy `bloomsurvivors` together with its `content/` folder. The desktop builds (Windows
+and Linux) are solo and local co-op only: online play is in the web version. Saves are
+`bloomsurvivors_save.json` in `~/.local/share/slate` (`$XDG_DATA_HOME/slate` if set).
+Tested on Ubuntu 26.04 under WSL2 (WSLg), release and debug builds, holding 60fps through
+the autotest.
 
 Level-ups offer graphics settings as cards: 18 weapons (9 of them evolve when maxed
 alongside their partner setting and a GPU drop) and 15 passive settings. Now and then a
