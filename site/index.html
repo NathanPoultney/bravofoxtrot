@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#bravofoxtrot</title>
+<meta name="description" content="Small, silly games that run in your browser, from 5 Years Now. Currently featuring Don't Quote Me On That.">
+<meta property="og:title" content="#bravofoxtrot">
+<meta property="og:description" content="Small, silly games that run in your browser.">
+<meta property="og:image" content="assets/shots/play.jpg">
+<link rel="icon" href="assets/emoji/video_game.png">
+<style>
+@font-face { font-family: "Lato"; src: url("assets/fonts/Lato-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Lato"; src: url("assets/fonts/Lato-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+
+:root {
+  /* Same palette as the game */
+  --bg: #1a1d21;
+  --rail: #0b1a1f;
+  --sidebar: #10232a;
+  --sidebar-hi: #1c404a;
+  --header: #1e2227;
+  --line: #32373e;
+  --hover: #222529;
+  --text: #dcdfe4;
+  --dim: #8c929c;
+  --accent: #ff8a3d;
+  --good: #58d68d;
+  --bad: #ec5c5c;
+  --warn: #f7c850;
+  --link: #6eb4ff;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--rail);
+  color: var(--text);
+  font: 15px/1.46 "Lato", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img.e { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+
+/* ---------- Frame: top bar, rail, sidebar, channel ---------- */
+.app {
+  height: 100vh; height: 100dvh;
+  display: grid;
+  grid-template-rows: 40px 1fr;
+  grid-template-columns: 64px 260px 1fr;
+  grid-template-areas: "top top top" "rail side main";
+}
+.topbar {
+  grid-area: top;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--rail);
+  border-bottom: 1px solid #ffffff10;
+  padding: 0 12px;
+}
+.search {
+  width: min(560px, 100%);
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid #ffffff22;
+  background: #ffffff14;
+  color: var(--text);
+  font: inherit; font-size: 13px;
+  padding: 0 10px 0 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23aab' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5l3.5 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 10px center;
+}
+.search::placeholder { color: #c8ccd4; }
+.search:focus { outline: none; background-color: #ffffff1f; border-color: #ffffff44; }
+
+.rail {
+  grid-area: rail;
+  background: var(--rail);
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding-top: 14px;
+}
+.ws-icon {
+  width: 38px; height: 38px; border-radius: 10px;
+  display: grid; place-items: center;
+  background: var(--accent); color: #1a1d21;
+  font-weight: 700; font-size: 15px; letter-spacing: -0.5px;
+  box-shadow: 0 0 0 2px var(--rail), 0 0 0 4px #ffffff55;
+}
+.rail-btn {
+  width: 38px; height: 38px; border-radius: 10px;
+  display: grid; place-items: center;
+  background: #ffffff10; color: var(--dim); font-size: 20px;
+}
+.rail-btn img { width: 20px; height: 20px; }
+.rail-btn:hover { background: #ffffff20; text-decoration: none; }
+.rail .label { font-size: 11px; color: var(--dim); margin-top: -10px; }
+
+.sidebar {
+  grid-area: side; min-height: 0;
+  background: var(--sidebar);
+  border-radius: 10px 0 0 0;
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+.ws-name {
+  display: flex; align-items: center; gap: 6px;
+  padding: 14px 16px 12px;
+  font-weight: 700; font-size: 18px;
+  border-bottom: 1px solid #ffffff12;
+}
+.ws-name small { color: var(--dim); font-weight: 400; font-size: 12px; }
+.sect { padding: 14px 0 4px; }
+.sect h3 {
+  margin: 0 0 4px; padding: 0 16px;
+  font-size: 13px; font-weight: 400; color: var(--dim);
+}
+.ch {
+  display: flex; align-items: center; gap: 8px;
+  margin: 1px 8px; padding: 4px 10px;
+  border-radius: 6px;
+  color: #b9c2c7; cursor: pointer; user-select: none;
+}
+.ch:hover { background: #ffffff0d; text-decoration: none; }
+.ch .hash { color: #8fa1a8; width: 14px; text-align: center; }
+.ch.unread { color: #fff; font-weight: 700; }
+.ch.active { background: var(--sidebar-hi); color: #fff; }
+.ch .badge {
+  margin-left: auto; font-size: 11px; font-weight: 700;
+  padding: 0 7px; border-radius: 9px; line-height: 18px;
+  background: var(--bad); color: #fff;
+}
+.ch .badge.new { background: var(--accent); color: #1a1d21; }
+.ch .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); margin: 0 2px; }
+.ch .dot.away { background: none; border: 1.5px solid #8fa1a8; }
+.side-foot {
+  margin-top: auto;
+  padding: 12px 16px;
+  border-top: 1px solid #ffffff12;
+  font-size: 12px; color: var(--dim);
+}
+
+.main {
+  grid-area: main;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0;
+  border-left: 1px solid #00000040;
+}
+.ch-head {
+  flex: none;
+  display: flex; align-items: center; gap: 12px;
+  height: 56px; padding: 0 20px;
+  background: var(--header);
+  border-bottom: 1px solid var(--line);
+}
+.ch-head h1 { margin: 0; font-size: 18px; }
+.ch-head .topic {
+  color: var(--dim); font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-left: 1px solid var(--line); padding-left: 12px;
+}
+.ch-head .members {
+  margin-left: auto; flex: none;
+  display: flex; align-items: center; gap: 8px;
+  color: var(--dim); font-size: 13px;
+}
+.stack { display: flex; }
+.stack .av { width: 22px; height: 22px; font-size: 9px; border-radius: 5px; margin-left: -5px; box-shadow: 0 0 0 2px var(--header); }
+
+.feed { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0 16px; }
+
+/* "This is the very beginning of #channel" */
+.intro { padding: 28px 20px 8px; }
+.intro .big {
+  width: 64px; height: 64px; border-radius: 14px; margin-bottom: 12px;
+  display: grid; place-items: center;
+  background: var(--sidebar-hi); color: #fff; font-size: 34px; font-weight: 700;
+}
+.intro h2 { margin: 0 0 4px; font-size: 28px; }
+.intro p { margin: 0; color: var(--dim); max-width: 640px; }
+.day {
+  display: flex; align-items: center; gap: 12px;
+  margin: 18px 20px 6px; color: var(--dim); font-size: 12px; font-weight: 700;
+}
+.day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.day span { border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; }
+
+/* ---------- Messages ---------- */
+.msg {
+  display: grid; grid-template-columns: 40px 1fr; gap: 10px;
+  padding: 7px 20px;
+}
+.msg:hover { background: var(--hover); }
+.msg.pinned { background: #f7c85010; box-shadow: inset 3px 0 0 var(--warn); }
+.msg.pinned:hover { background: #f7c85016; }
+.pin-note { grid-column: 2; font-size: 12px; color: var(--dim); margin-bottom: -4px; }
+.av {
+  width: 40px; height: 40px; border-radius: 8px;
+  display: grid; place-items: center;
+  font-weight: 700; font-size: 14px; color: #1a1d21;
+  box-shadow: 0 0 14px -2px currentColor;
+}
+.who { display: flex; align-items: baseline; gap: 8px; }
+.who b { font-weight: 700; color: #fff; }
+.who time { font-size: 12px; color: var(--dim); }
+.tag {
+  font-size: 10px; font-weight: 700; color: #b6bcc6; background: #ffffff1a;
+  border-radius: 3px; padding: 0 4px; letter-spacing: 0.3px;
+}
+.body p { margin: 2px 0; }
+.body ul { margin: 4px 0; padding-left: 20px; }
+.body li { margin: 2px 0; }
+.edited { font-size: 12px; color: var(--dim); }
+code { background: #ffffff12; border: 1px solid #ffffff1a; border-radius: 4px; padding: 0 4px; font-size: 13px; color: #f0a2a2; }
+.mention { background: #6eb4ff26; color: var(--link); border-radius: 3px; padding: 0 2px; }
+
+.reacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.react {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 8px; border-radius: 12px;
+  background: #2c3c50; border: 1px solid #50709a;
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 700;
+  cursor: pointer;
+}
+.react img { width: 16px; height: 16px; }
+.react:hover { background: #384a62; }
+.react.mine { background: #28547f; border-color: var(--link); }
+
+/* Attachments */
+.shot {
+  display: block; margin-top: 8px; max-width: 560px;
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  background: #000; cursor: zoom-in;
+}
+.shot img { display: block; width: 100%; height: auto; }
+.file-name { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.spoiler { position: relative; cursor: pointer; }
+.spoiler img { filter: blur(22px) saturate(0.6); transform: scale(1.08); transition: filter .35s, transform .35s; }
+.spoiler::after {
+  content: "SPOILER · click to reveal";
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; letter-spacing: 1px; color: #fff;
+  background: #00000055;
+}
+.spoiler.shown img { filter: none; transform: none; }
+.spoiler.shown::after { display: none; }
+.spoiler.shown { cursor: zoom-in; }
+
+.quote {
+  margin-top: 8px; max-width: 560px;
+  border: 1px solid #50565f; border-radius: var(--radius);
+  background: #23272c; padding: 10px 12px;
+  display: grid; grid-template-columns: 28px 1fr; gap: 8px;
+}
+.quote .av { width: 28px; height: 28px; font-size: 10px; border-radius: 6px; box-shadow: none; }
+.quote .who b { font-size: 14px; }
+.archived {
+  font-size: 10px; font-weight: 700; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 3px; padding: 0 5px;
+}
+
+/* The big play card */
+.card {
+  margin-top: 8px; max-width: 620px; overflow: hidden;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: var(--radius); background: #1f2328;
+  padding: 14px 16px;
+}
+.card h2 { margin: 0 0 2px; font-size: 20px; }
+.card .hero {
+  display: block; margin: -14px -16px 14px -16px; aspect-ratio: 21 / 8;
+  background: #0e1012 url("assets/shots/title.jpg") center 30% / cover no-repeat;
+  border-bottom: 1px solid var(--line);
+}
+.card .sub { color: var(--dim); margin: 0 0 12px; }
+.card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.card .meta { color: var(--dim); font-size: 13px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 16px; border-radius: 6px;
+  font-weight: 700; font-size: 15px; cursor: pointer; border: 0;
+}
+.btn:hover { text-decoration: none; filter: brightness(1.08); }
+.btn.primary { background: var(--accent); color: #1a1d21; box-shadow: 0 0 22px -4px var(--accent); }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid #ffffff33; }
+.btn img { width: 18px; height: 18px; }
+.mobile-note { display: none; color: var(--warn); font-size: 13px; margin-top: 8px; }
+
+/* Game cards in #general */
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 10px; max-width: 820px; }
+.game {
+  display: block; color: inherit;
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  background: #1f2328; transition: transform .12s, border-color .12s;
+}
+.game:hover { text-decoration: none; transform: translateY(-2px); border-color: #ffffff33; }
+.game .thumb { aspect-ratio: 16 / 9; background: #0e1012 center / cover no-repeat; position: relative; }
+.game .thumb.soon { display: grid; place-items: center; background: repeating-linear-gradient(45deg, #1a1d21 0 12px, #1e2227 12px 24px); color: var(--dim); font-size: 40px; }
+.game .info { padding: 10px 12px 12px; }
+.game .info b { font-size: 15px; }
+.game .info p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
+.pill {
+  position: absolute; top: 8px; left: 8px;
+  font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 9px;
+  background: var(--good); color: #10231a;
+}
+.pill.soon { background: #ffffff22; color: var(--text); }
+
+/* Composer */
+.composer { flex: none; padding: 0 20px 18px; }
+.composer form {
+  display: flex; align-items: center;
+  border: 1px solid #565c66; border-radius: var(--radius);
+  background: #222529;
+}
+.composer input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 12px;
+  background: transparent; border: 0; color: var(--text); font: inherit;
+}
+.composer input:focus { outline: none; }
+.composer form:focus-within { border-color: #8a919c; }
+.composer button { background: none; border: 0; color: var(--dim); padding: 0 14px; cursor: pointer; font-size: 18px; }
+.typing { height: 18px; font-size: 12px; color: var(--dim); padding: 2px 2px 0; }
+
+/* Lightbox */
+.lightbox {
+  position: fixed; inset: 0; z-index: 10;
+  background: #000000d0; display: none; place-items: center; padding: 30px; cursor: zoom-out;
+}
+.lightbox.open { display: grid; }
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--radius); box-shadow: 0 10px 60px #000; }
+
+.hidden { display: none !important; }
+
+/* ---------- Small screens ---------- */
+.menu-btn { display: none; background: none; border: 0; color: var(--text); font-size: 22px; cursor: pointer; padding: 0 6px 0 0; }
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; grid-template-areas: "top" "main"; }
+  .rail { display: none; }
+  .sidebar {
+    position: fixed; z-index: 5; top: 40px; bottom: 0; left: 0; width: 270px;
+    transform: translateX(-100%); transition: transform .2s; border-radius: 0;
+    box-shadow: 10px 0 40px #00000080;
+  }
+  .sidebar.open { transform: none; }
+  .menu-btn { display: block; }
+  .ch-head .topic, .ch-head .members span { display: none; }
+  .msg { padding: 7px 12px; }
+  .mobile-note { display: block; }
+  .intro { padding: 20px 12px 4px; }
+  .intro h2 { font-size: 21px; }
+  .intro .big { width: 48px; height: 48px; font-size: 26px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <input class="search" id="search" type="search" placeholder="Search #bravofoxtrot" autocomplete="off">
+  </div>
+
+  <nav class="rail" aria-label="Workspaces">
+    <div class="ws-icon" title="#bravofoxtrot">BF</div>
+    <a class="rail-btn" href="/" title="Back to 5yearsnow.com"><img src="assets/emoji/house.png" alt="Home"></a>
+    <span class="label">Home</span>
+  </nav>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="ws-name">#bravofoxtrot <small>▾</small></div>
+    <div class="sect">
+      <h3>Channels</h3>
+      <div id="channel-list"></div>
+    </div>
+    <div class="sect">
+      <h3>Direct messages</h3>
+      <a class="ch" href="https://github.com/NathanPoultney/bravofoxtrot" target="_blank" rel="noopener"><span class="dot"></span>Source code (GitHub)</a>
+      <a class="ch" href="/"><span class="dot away"></span>5yearsnow.com</a>
+    </div>
+    <div class="side-foot">Games that run in your browser.<br>No installs, no accounts.</div>
+  </aside>
+
+  <main class="main">
+    <header class="ch-head">
+      <button class="menu-btn" id="menu-btn" aria-label="Channels">☰</button>
+      <h1 id="ch-title"># general</h1>
+      <div class="topic" id="ch-topic"></div>
+      <div class="members"><div class="stack" id="ch-stack"></div><span id="ch-count"></span></div>
+    </header>
+
+    <div class="feed" id="feed"></div>
+
+    <div class="composer">
+      <form id="composer">
+        <input id="composer-input" placeholder="Message #general" autocomplete="off" maxlength="200">
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+      <div class="typing" id="typing"></div>
+    </div>
+  </main>
+</div>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+
+<!-- ======================================================================
+     Channel contents. #general is built from the GAMES list below; each
+     game channel is a <template id="ch-<id>">.
+     ====================================================================== -->
+
+<template id="ch-dont-quote-me">
+  <div class="day"><span>Pinned</span></div>
+  <div class="msg pinned">
+    <div class="pin-note"><img class="e" src="assets/emoji/receipt.png" alt=""> Pinned by Mod Morgan</div>
+    <div class="av" style="background:#ff8a3d;color:#1a1d21">5Y</div>
+    <div class="body">
+      <div class="who"><b>5 Years Now</b><span class="tag">APP</span><time>9:00 AM</time></div>
+      <div class="card">
+        <a class="hero" href="dont-quote-me/" aria-label="Play Don't Quote Me On That"></a>
+        <h2>#bravofoxtrot: Don't Quote Me On That</h2>
+        <p class="sub">A reflex comedy game set in a gaming-news chat channel. People post hot takes and say "don't quote me on that". Screenshot them before they edit or delete it.</p>
+        <div class="row">
+          <a class="btn primary" href="dont-quote-me/"><img src="assets/emoji/camera_flash.png" alt="">Play in browser</a>
+          <a class="btn ghost" href="https://github.com/NathanPoultney/bravofoxtrot" target="_blank" rel="noopener">Source code</a>
+          <span class="meta">Free · Mouse + keyboard · About 10 minutes a week</span>
+        </div>
+        <div class="mobile-note">Best on a computer: it needs a mouse to snip screenshots.</div>
+      </div>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/receipt.png" alt="receipt">41</button>
+        <button class="react"><img src="assets/emoji/eyes.png" alt="eyes">17</button>
+        <button class="react"><img src="assets/emoji/zipper_mouth.png" alt="zipper mouth">3</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="day"><span>Today</span></div>
+
+  <div class="msg">
+    <div class="av" style="background:#f08a78">LL</div>
+    <div class="body">
+      <div class="who"><b>Leaky Lenny</b><time>9:14 AM</time></div>
+      <p>my source says there's a whole game about screenshotting people in here. you get points for tight crops. don't quote me on that</p>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#f5a04a">ME</div>
+    <div class="body">
+      <div class="who"><b>you (@receipts)</b><time>9:14 AM</time></div>
+      <p>receipts:</p>
+      <div class="quote">
+        <div class="av" style="background:#f08a78">LL</div>
+        <div>
+          <div class="who"><b>Leaky Lenny</b><time>9:14 AM</time><span class="archived">ARCHIVED</span></div>
+          <div>my source says there's a whole game about screenshotting people in here. you get points for tight crops. don't quote me on that</div>
+        </div>
+      </div>
+      <div class="file-name"><img class="e" src="assets/emoji/camera_flash.png" alt=""> Screenshot MON at 9:14 AM.png</div>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/skull.png" alt="skull">12</button>
+        <button class="react"><img src="assets/emoji/joy.png" alt="joy">8</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#f08a78">LL</div>
+    <div class="body">
+      <div class="who"><b>Leaky Lenny</b><time>9:15 AM</time></div>
+      <p>i literally said don't quote me <span class="edited">(edited)</span></p>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#8fd8f5">PP</div>
+    <div class="body">
+      <div class="who"><b>Patch Notes Pam</b><time>9:31 AM</time></div>
+      <p>since nobody reads the patch notes, here's what's in it:</p>
+      <ul>
+        <li>a five-day work week that gets busier every day, ending in Showcase Friday</li>
+        <li>drag a box to snip a message: tight crops score more, sloppy ones get roasted</li>
+        <li>combos, rumours that come true later in the week, and receipts you can cash in</li>
+        <li>66 achievements, some of them secret</li>
+        <li>slash commands, plus some that do things they really shouldn't (try <code>/</code> and see what autocompletes)</li>
+        <li>screen shake toggle, message speed, and colour-blind modes</li>
+      </ul>
+      <a class="shot" data-full="assets/shots/play.jpg"><img src="assets/shots/play.jpg" alt="Gameplay: a chat channel with a screenshotted message reposted as a receipt" loading="lazy"></a>
+      <div class="file-name">gameplay.jpg</div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#f2e27c">BB</div>
+    <div class="body">
+      <div class="who"><b>Bloom Bro</b><time>9:48 AM</time></div>
+      <p>is bloom on? <img class="e" src="assets/emoji/sunny.png" alt=""> the settings have a "Simulated Bloom" slider that goes up to Staring Into The Sun and it gives you a SCORE MULTIPLIER. visibility is a skill issue</p>
+      <a class="shot" data-full="assets/shots/bloom.jpg"><img src="assets/shots/bloom.jpg" alt="The game with bloom turned up so far the chat is barely readable" loading="lazy"></a>
+      <div class="file-name">bloom_correct_amount.jpg</div>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/sunglasses.png" alt="sunglasses">22</button>
+        <button class="react"><img src="assets/emoji/sunny.png" alt="sun">19</button>
+        <button class="react"><img src="assets/emoji/clown.png" alt="clown">4</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#e05a5a;color:#fff">LD</div>
+    <div class="body">
+      <div class="who"><b>Legal Department</b><span class="tag">APP</span><time>10:02 AM</time></div>
+      <p>Reminder: all studios, games, consoles and people in this channel are fictional. Any resemblance to a real game is a coincidence and/or a vibe.</p>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#48c9a8">MM</div>
+    <div class="body">
+      <div class="who"><b>Mod Morgan</b><time>10:20 AM</time></div>
+      <p>there is no hidden level. stop asking. do not click this.</p>
+      <a class="shot spoiler" data-full="assets/shots/canyon.jpg"><img src="assets/shots/canyon.jpg" alt="Spoiler: a hidden 3D level" loading="lazy"></a>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/eyes.png" alt="eyes">31</button>
+        <button class="react"><img src="assets/emoji/zipper_mouth.png" alt="zipper mouth">9</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#9aa3ad">LO</div>
+    <div class="body">
+      <div class="who"><b>Lurker Lou</b><time>11:58 AM</time></div>
+      <p>made with <a href="https://odin-lang.org" target="_blank" rel="noopener">Odin</a> on the <a href="https://github.com/lxmcf/slate" target="_blank" rel="noopener">Slate</a> engine, compiled to WebAssembly. emoji by <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> (CC-BY 4.0), font is Lato (OFL). anyway back to lurking <img class="e" src="assets/emoji/ghost.png" alt=""></p>
+    </div>
+  </div>
+</template>
+
+<template id="ch-bloom-survivors">
+  <div class="day"><span>Pinned</span></div>
+  <div class="msg pinned">
+    <div class="pin-note"><img class="e" src="assets/emoji/sunny.png" alt=""> Pinned by Bloom Bro</div>
+    <div class="av" style="background:#ff8a3d;color:#1a1d21">5Y</div>
+    <div class="body">
+      <div class="who"><b>5 Years Now</b><span class="tag">APP</span><time>9:00 AM</time></div>
+      <div class="card">
+        <a class="hero" href="bloom-survivors/" aria-label="Play Bloom Survivors" style="background-image:url('assets/shots/bs-title.jpg')"></a>
+        <h2>#bravofoxtrot: Bloom Survivors</h2>
+        <p class="sub">A survivors-style arena game. The shadows are coming, your weapons are graphics settings, and every level-up turns the bloom up. Survive 15 minutes until Showcase Friday.</p>
+        <div class="row">
+          <a class="btn primary" href="bloom-survivors/"><img src="assets/emoji/sunny.png" alt="">Play in browser</a>
+          <a class="btn ghost" href="https://github.com/NathanPoultney/bravofoxtrot" target="_blank" rel="noopener">Source code</a>
+          <span class="meta">Free · Keyboard or controller · 15-minute runs · Drop-in co-op</span>
+        </div>
+        <div class="mobile-note">Best on a computer: it needs a keyboard or a controller.</div>
+      </div>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/sunny.png" alt="sun">58</button>
+        <button class="react"><img src="assets/emoji/sunglasses.png" alt="sunglasses">23</button>
+        <button class="react"><img src="assets/emoji/fire.png" alt="fire">12</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="day"><span>Today</span></div>
+
+  <div class="msg">
+    <div class="av" style="background:#f2e27c">BB</div>
+    <div class="body">
+      <div class="who"><b>Bloom Bro</b><time>9:02 AM</time></div>
+      <p>i made a game where bloom IS the power fantasy <img class="e" src="assets/emoji/sunny.png" alt=""> every level up turns it up a notch and your score multiplier goes with it. by level 30 you're staring into the sun</p>
+      <a class="shot" data-full="assets/shots/bs-bloom.jpg"><img src="assets/shots/bs-bloom.jpg" alt="Late in a run: the arena glowing at maximum bloom during a boss fight" loading="lazy"></a>
+      <div class="file-name">correct_amount_of_bloom_final.jpg</div>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/sunglasses.png" alt="sunglasses">31</button>
+        <button class="react"><img src="assets/emoji/skull.png" alt="skull">9</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#8fd8f5">PP</div>
+    <div class="body">
+      <div class="who"><b>Patch Notes Pam</b><time>9:20 AM</time></div>
+      <p>patch notes, since nobody reads them:</p>
+      <ul>
+        <li>weapons are graphics settings: Bloom Aura, Lens Flare, God Rays, Ray Tracing (raytraced), Chromatic Aberration, Motion Blur, Film Grain and Screen Shake</li>
+        <li>level-ups are a graphics settings menu. "Reset to defaults" rerolls</li>
+        <li>max a weapon and its partner setting, then open a <img class="e" src="assets/emoji/gift.png" alt=""> GPU drop to evolve it</li>
+        <li>enemies: Shadows, Potato PCs <img class="e" src="assets/emoji/potato.png" alt="">, 30fps Frans <img class="e" src="assets/emoji/snail.png" alt="">, Lurker Lou ghosts that fade at high bloom, patch notes <img class="e" src="assets/emoji/scroll.png" alt=""> and Legal</li>
+        <li>three bosses, including me. you've been warned</li>
+        <li>28 achievements</li>
+      </ul>
+      <a class="shot" data-full="assets/shots/bs-play.jpg"><img src="assets/shots/bs-play.jpg" alt="Gameplay: Bloom Bro surrounded by shadows, with an aura and lens flares" loading="lazy"></a>
+      <div class="file-name">gameplay.jpg</div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#48c9a8">MM</div>
+    <div class="body">
+      <div class="who"><b>Mod Morgan</b><time>9:41 AM</time></div>
+      <p>pinned for everyone's eyes: it gets very bright, but nothing strobes. if bright screens bother you, pick <b>Reduced effects</b> when it asks (or in Settings later). it keeps a gentle glow and turns off the white-outs, glare, hit glows and screen shake, and your score multiplier stays the same. there's also a bloom cap slider</p>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/sunglasses.png" alt="sunglasses">40</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#e4b7f5">HH</div>
+    <div class="body">
+      <div class="who"><b>Hype Train Hayden</b><time>10:05 AM</time></div>
+      <p>CO-OP <img class="e" src="assets/emoji/fire.png" alt=""> plug in a second controller and press Start to drop in. up to four bloom bros on one screen</p>
+    </div>
+  </div>
+
+  <div class="msg">
+    <div class="av" style="background:#9aa3ad">LO</div>
+    <div class="body">
+      <div class="who"><b>Lurker Lou</b><time>11:58 AM</time></div>
+      <p>also made with <a href="https://odin-lang.org" target="_blank" rel="noopener">Odin</a> and <a href="https://github.com/lxmcf/slate" target="_blank" rel="noopener">Slate</a>. emoji by <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> (CC-BY 4.0), font is Lato (OFL). the ghosts in it are not me. probably <img class="e" src="assets/emoji/ghost.png" alt=""></p>
+    </div>
+  </div>
+</template>
+
+<template id="ch-coming-soon">
+  <div class="day"><span>Today</span></div>
+  <div class="msg">
+    <div class="av" style="background:#f08a78">LL</div>
+    <div class="body">
+      <div class="who"><b>Leaky Lenny</b><time>4:59 PM</time></div>
+      <p>heard from a guy that there's another game coming to this workspace. maybe two. shadow drop friday. don't quote me on that <img class="e" src="assets/emoji/zipper_mouth.png" alt=""></p>
+      <div class="reacts">
+        <button class="react"><img src="assets/emoji/eyes.png" alt="eyes">14</button>
+        <button class="react"><img src="assets/emoji/receipt.png" alt="receipt">6</button>
+      </div>
+    </div>
+  </div>
+  <div class="msg">
+    <div class="av" style="background:#48c9a8">MM</div>
+    <div class="body">
+      <div class="who"><b>Mod Morgan</b><time>5:01 PM</time></div>
+      <p>this channel will light up when there's something to play. go play <a href="#dont-quote-me">#dont-quote-me</a> or <a href="#bloom-survivors">#bloom-survivors</a> in the meantime.</p>
+    </div>
+  </div>
+</template>
+
+<script>
+// ===========================================================================
+// The workspace's games. Adding a game: add an entry here, a
+// <template id="ch-<id>"> above, and upload the game to the <path> folder.
+// ===========================================================================
+const GAMES = [
+  {
+    id: "dont-quote-me",
+    title: "#bravofoxtrot: Don't Quote Me On That",
+    blurb: "Screenshot gaming hot takes before they get deleted. Too much bloom.",
+    topic: "gaming news, takes, and receipts | don't quote me on that",
+    thumb: "assets/shots/title.jpg",
+    path: "dont-quote-me/",
+    status: "live",
+    isNew: false,
+  },
+  {
+    id: "bloom-survivors",
+    title: "#bravofoxtrot: Bloom Survivors",
+    blurb: "Survive 15 minutes of shadows. Every level-up turns the bloom up.",
+    topic: "is bloom on? | survive until Showcase Friday",
+    thumb: "assets/shots/bs-title.jpg",
+    path: "bloom-survivors/",
+    status: "live",
+    isNew: true,
+  },
+];
+
+const CHANNELS = [
+  { id: "general", topic: "Welcome! Every game in this workspace is a channel. Pick one on the left.",
+    intro: "This is the start of the workspace. Every game gets its own channel: pick one and press play. They all run in your browser." },
+  ...GAMES.map(game => ({ id: game.id, topic: game.topic, game, intro: game.blurb })),
+  { id: "coming-soon", topic: "what's next | nothing is confirmed", intro: "Future games show up here first. Nothing is confirmed." },
+];
+
+const PEOPLE = [
+  ["LL", "#f08a78"], ["PP", "#8fd8f5"], ["BB", "#f2e27c"], ["MM", "#48c9a8"], ["HH", "#e4b7f5"],
+];
+
+const $ = (selector) => document.querySelector(selector);
+const feed = $("#feed");
+let current = null;
+
+function avatar(initials, colour) {
+  const div = document.createElement("div");
+  div.className = "av";
+  div.style.background = colour;
+  div.textContent = initials;
+  return div;
+}
+
+function buildSidebar() {
+  const list = $("#channel-list");
+  for (const channel of CHANNELS) {
+    const link = document.createElement("a");
+    link.className = "ch";
+    link.href = "#" + channel.id;
+    link.dataset.id = channel.id;
+    link.innerHTML = `<span class="hash">#</span>${channel.id}`;
+    if (channel.game && channel.game.isNew) {
+      link.classList.add("unread");
+      link.insertAdjacentHTML("beforeend", `<span class="badge new">NEW</span>`);
+    }
+    list.appendChild(link);
+  }
+}
+
+function buildGeneral() {
+  const html = [];
+  html.push(`<div class="day"><span>Today</span></div>`);
+  html.push(`
+    <div class="msg">
+      <div class="av" style="background:#ff8a3d">5Y</div>
+      <div class="body">
+        <div class="who"><b>5 Years Now</b><span class="tag">APP</span><time>9:00 AM</time></div>
+        <p>Welcome to the workspace <img class="e" src="assets/emoji/wave.png" alt="">. Small, silly games that run in your browser: no installs, no accounts. Every game gets its own channel.</p>
+        <div class="games">
+          ${GAMES.map(game => `
+            <a class="game" href="#${game.id}">
+              <div class="thumb" style="background-image:url('${game.thumb}')"><span class="pill">${game.status === "live" ? "PLAYABLE" : "SOON"}</span></div>
+              <div class="info"><b>${game.title}</b><p>${game.blurb}</p></div>
+            </a>`).join("")}
+          <a class="game" href="#coming-soon">
+            <div class="thumb soon">?<span class="pill soon">SOON</span></div>
+            <div class="info"><b>#coming-soon</b><p>Something's in the works. Don't quote me on that.</p></div>
+          </a>
+        </div>
+        <div class="reacts">
+          <button class="react"><img src="assets/emoji/video_game.png" alt="video game">7</button>
+          <button class="react"><img src="assets/emoji/wave.png" alt="wave">5</button>
+        </div>
+      </div>
+    </div>`);
+  html.push(`
+    <div class="msg">
+      <div class="av" style="background:#48c9a8">MM</div>
+      <div class="body">
+        <div class="who"><b>Mod Morgan</b><time>9:02 AM</time></div>
+        <p>reminder: if you say "don't quote me on that" in <a href="#dont-quote-me">#dont-quote-me</a>, someone WILL quote you on that</p>
+      </div>
+    </div>`);
+  return html.join("");
+}
+
+function show(id) {
+  const channel = CHANNELS.find(c => c.id === id) || CHANNELS[0];
+  current = channel;
+
+  feed.innerHTML = `
+    <div class="intro">
+      <div class="big">#</div>
+      <h2>This is the very beginning of #${channel.id}</h2>
+      <p>${channel.intro || ""}</p>
+    </div>`;
+  if (channel.id === "general") {
+    feed.insertAdjacentHTML("beforeend", buildGeneral());
+  } else {
+    feed.appendChild(document.getElementById("ch-" + channel.id).content.cloneNode(true));
+  }
+
+  $("#ch-title").textContent = "# " + channel.id;
+  $("#ch-topic").textContent = channel.topic;
+  $("#composer-input").placeholder = "Message #" + channel.id;
+  document.title = channel.id === "general" ? "#bravofoxtrot" : `#${channel.id} | #bravofoxtrot`;
+
+  const stack = $("#ch-stack");
+  stack.innerHTML = "";
+  PEOPLE.slice(0, channel.game ? 4 : 3).forEach(([initials, colour]) => stack.appendChild(avatar(initials, colour)));
+  $("#ch-count").textContent = channel.game ? "9 members" : "12 members";
+
+  document.querySelectorAll(".ch[data-id]").forEach(link => link.classList.toggle("active", link.dataset.id === channel.id));
+  $("#sidebar").classList.remove("open");
+  feed.scrollTop = 0;
+}
+
+// --- Interactions ----------------------------------------------------------
+
+// Reactions: click to add or take back yours, like in the game
+feed.addEventListener("click", (event) => {
+  const react = event.target.closest(".react");
+  if (react) {
+    const mine = react.classList.toggle("mine");
+    const count = react.lastChild;
+    count.textContent = String(Number(count.textContent) + (mine ? 1 : -1));
+    return;
+  }
+  const shot = event.target.closest(".shot");
+  if (shot) {
+    if (shot.classList.contains("spoiler") && !shot.classList.contains("shown")) {
+      shot.classList.add("shown");
+      return;
+    }
+    const box = $("#lightbox");
+    box.querySelector("img").src = shot.dataset.full;
+    box.classList.add("open");
+  }
+});
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.remove("open"));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") $("#lightbox").classList.remove("open"); });
+
+$("#menu-btn").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+// Search filters the channel list
+$("#search").addEventListener("input", (event) => {
+  const query = event.target.value.trim().toLowerCase();
+  document.querySelectorAll(".ch[data-id]").forEach(link => {
+    link.classList.toggle("hidden", query.length > 0 && !link.dataset.id.includes(query));
+  });
+});
+
+// The composer works, sort of. The channel reacts.
+const REPLIES = [
+  ["MM", "#48c9a8", "Mod Morgan", "noted. screenshotted. filed."],
+  ["LL", "#f08a78", "Leaky Lenny", "source?"],
+  ["BB", "#f2e27c", "Bloom Bro", "this would hit harder with more bloom"],
+  ["PP", "#8fd8f5", "Patch Notes Pam", "that's in the patch notes"],
+  ["HH", "#e4b7f5", "Hype Train Hayden", "CHOO CHOO"],
+];
+const escape = (text) => text.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const clock = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function post(initials, colour, name, text, extra = "") {
+  feed.insertAdjacentHTML("beforeend", `
+    <div class="msg">
+      <div class="av" style="background:${colour}">${initials}</div>
+      <div class="body"><div class="who"><b>${name}</b><time>${clock()}</time></div><p>${text}</p>${extra}</div>
+    </div>`);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+$("#composer").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("#composer-input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  post("ME", "#f5a04a", "you (@guest)", escape(text));
+
+  const quotable = /quote me/i.test(text);
+  const [initials, colour, name, reply] = quotable
+    ? ["MM", "#48c9a8", "Mod Morgan", "oh you're getting quoted on that"]
+    : REPLIES[Math.floor(Math.random() * REPLIES.length)];
+  $("#typing").textContent = `${name} is typing…`;
+  setTimeout(() => {
+    $("#typing").textContent = "";
+    const receipt = quotable
+      ? `<div class="quote"><div class="av" style="background:#f5a04a">ME</div><div><div class="who"><b>you (@guest)</b><span class="archived">ARCHIVED</span></div><div>${escape(text)}</div></div></div>`
+      : "";
+    post(initials, colour, name, reply, receipt);
+  }, 1100);
+});
+
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+buildSidebar();
+show(location.hash.slice(1) || "general");
+</script>
+</body>
+</html>
