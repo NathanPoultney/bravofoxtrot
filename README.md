@@ -9,7 +9,7 @@ It also has:
 - achievements and slash commands, some of them secret
 - a hidden 3D level
 
-It runs on desktop (Windows) and in the browser (WebAssembly).
+It runs on desktop (Windows and Linux) and in the browser (WebAssembly).
 
 Built with [Odin](https://odin-lang.org) on the [Slate](https://github.com/lxmcf/slate)
 engine by lxmcf. It uses a fork of Slate with a WebAssembly port; see [Engine](#engine).
@@ -23,7 +23,8 @@ engine by lxmcf. It uses a fork of Slate with a WebAssembly port; see [Engine](#
 | `slate/` | The Slate engine, a **git submodule** pointing at the `web-port` branch of the fork |
 | `web/` | The browser page shell, JS glue and the content packer |
 | `tools/gen_sounds.py` | Generates the game's sound effects (original, synthesized) |
-| `build_desktop.ps1`, `build_web.ps1` | Build scripts (PowerShell) |
+| `build_desktop.ps1`, `build_web.ps1` | Build scripts for Windows (PowerShell) |
+| `build_desktop.sh` | Desktop build script for Linux (bash) |
 
 ## Getting the code
 
@@ -44,7 +45,7 @@ because it is about 2.5 GB.
 
 1. **Odin** (a nightly build; developed with `dev-2026-12-nightly`).
    Download it from <https://github.com/odin-lang/Odin/releases> and extract it so that
-   `tools/odin/odin.exe` exists.
+   `tools/odin/odin.exe` (Windows) or `tools/odin/odin` (Linux) exists.
 2. **Emscripten** (web build only; developed with 7.0.3):
    ```powershell
    git clone https://github.com/emscripten-core/emsdk.git tools/emsdk
@@ -56,6 +57,18 @@ because it is about 2.5 GB.
    `tools/lua_dl/lua-5.5.1/src/` exists.
 4. **Python 3**, used to pack content and (optionally) regenerate sounds.
 
+On Linux, the desktop build only needs Odin (step 1), clang, and the X11/OpenGL libraries
+that raylib links against. On Debian or Ubuntu:
+
+```bash
+sudo apt install clang libx11-dev libgl-dev
+mkdir -p tools/odin
+tar -xzf odin-linux-amd64-*.tar.gz -C tools/odin --strip-components=1
+```
+
+Odin bundles raylib and Lua, and the game links them statically. At runtime the game
+only needs X11, OpenGL and, for sound, PulseAudio or ALSA.
+
 ## Building
 
 Desktop (Windows). The game builds into `build/desktop/` and launches:
@@ -65,6 +78,23 @@ Desktop (Windows). The game builds into `build/desktop/` and launches:
 .\build_desktop.ps1 -NoRun     # build only
 .\build_desktop.ps1 -Release   # optimised, no console window
 ```
+
+Desktop (Linux). Same output folder and options:
+
+```bash
+./build_desktop.sh              # debug build, runs it
+./build_desktop.sh --no-run     # build only
+./build_desktop.sh --release    # optimised
+```
+
+Tested on Ubuntu under WSL2 (WSLg). To ship the Linux version, copy the `bravofoxtrot`
+binary along with its `content/` folder.
+
+Saves go to `%APPDATA%\slate` on Windows and `~/.local/share/slate` on Linux
+(`$XDG_DATA_HOME/slate` if set).
+
+The web build script is Windows-only for now (it calls the Windows emsdk binaries).
+Build the web version on Windows; the output runs in any browser, including on Linux.
 
 Web. The game builds into `build/web/`:
 
@@ -84,7 +114,8 @@ python tools/gen_sounds.py
 
 ### Dev build flags
 
-These are passed with `-Define`, e.g. `.\build_web.ps1 -Define BF_AUTOTEST=true`:
+These are passed with `-Define` (PowerShell) or `--define` (bash), e.g.
+`.\build_web.ps1 -Define BF_AUTOTEST=true` or `./build_desktop.sh --define BF_AUTOTEST=true`:
 
 - `BF_AUTOTEST=true`: the game plays itself (auto-snips quotable messages and types keywords).
 - `BF_CANYON=true`: drops straight into the hidden 3D level.
