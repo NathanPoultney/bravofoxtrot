@@ -1,0 +1,82 @@
+package bloomsurvivors
+
+import "core:strings"
+
+import slate "../slate/src"
+
+// Emoji are Twemoji (CC-BY 4.0, https://github.com/jdecked/twemoji) PNG sprites.
+// Any ":name:" code in a message is swapped for an inline [sprite=...] tag and
+// drawn with Slate's rich text.
+
+EMOJI_NAMES := [?]string {
+    "100", "camera_flash", "chart_down", "clown", "coffee", "crown", "cup_with_straw", "eyes", "face_palm", "fire",
+    "ghost", "gift", "heart", "hot_pepper", "joy", "lawyer", "magnet", "moai", "movie_camera", "new_moon",
+    "newspaper", "popcorn", "potato", "robot", "rofl", "rotating_light", "salute", "scales", "scroll", "skull",
+    "snail", "sob", "sparkles", "sunglasses", "sunny", "thinking", "train", "trophy", "video_game", "wave",
+    "zap",
+}
+
+emoji_sprites: map[string]slate.Sprite_Handle
+
+emoji_init :: proc() {
+    emoji_sprites = make(map[string]slate.Sprite_Handle)
+    for name in EMOJI_NAMES {
+        id := strings.concatenate({"bloomsurvivors:emoji_", name}, context.temp_allocator)
+        if handle, found := slate.get_sprite_handle(id); found {
+            emoji_sprites[name] = handle
+        }
+    }
+}
+
+// Returns the sprite for a ":name:" (or "name") code.
+emoji_sprite :: proc(code: string) -> (slate.Sprite_Handle, bool) {
+    name := strings.trim(code, ":")
+    handle, found := emoji_sprites[name]
+    return handle, found
+}
+
+// Converts ":name:" codes to rich-text sprite tags. Square brackets typed by
+// players are neutralised so they can't inject markup.
+emojify :: proc(text: string) -> string {
+    if !strings.contains_any(text, ":[]") {
+        return text
+    }
+    builder := strings.builder_make(context.temp_allocator)
+    i := 0
+    for i < len(text) {
+        c := text[i]
+        switch c {
+        case '[':
+            strings.write_byte(&builder, '(')
+            i += 1
+            continue
+        case ']':
+            strings.write_byte(&builder, ')')
+            i += 1
+            continue
+        case ':':
+            end := strings.index_byte(text[i + 1:], ':')
+            if end > 0 && end <= 16 {
+                name := text[i + 1:i + 1 + end]
+                if name in emoji_sprites {
+                    strings.write_string(&builder, "[sprite=bloomsurvivors:emoji_")
+                    strings.write_string(&builder, name)
+                    strings.write_string(&builder, "]")
+                    i += end + 2
+                    continue
+                }
+            }
+        }
+        strings.write_byte(&builder, c)
+        i += 1
+    }
+    return strings.to_string(builder)
+}
+
+draw_rich :: proc(font: slate.Font_Handle, text: string, pos: Vector2, size: f32, colour: Colour, max_width: f32 = 0) {
+    slate.draw_rich_text(font, emojify(text), pos, size, colour, -1, max_width)
+}
+
+measure_rich :: proc(font: slate.Font_Handle, text: string, size: f32, max_width: f32 = 0) -> (w, h: f32) {
+    return slate.measure_rich_text(font, emojify(text), size, -1, max_width)
+}

@@ -1,0 +1,6 @@
+{
+    "file": "sfx/hurt.wav",
+    "volume": 0.5,
+    "pitch": 1.0,
+    "pitch_variance": 0.04
+}

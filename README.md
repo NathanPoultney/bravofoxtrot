@@ -11,6 +11,9 @@ It also has:
 
 It runs on desktop (Windows and Linux) and in the browser (WebAssembly).
 
+The repo also has a second game, [Bloom Survivors](#bloom-survivors), a survivors-style
+arena game in which every level-up turns the bloom up.
+
 Built with [Odin](https://odin-lang.org) on the [Slate](https://github.com/lxmcf/slate)
 engine by lxmcf. It uses a fork of Slate with a WebAssembly port; see [Engine](#engine).
 
@@ -20,9 +23,11 @@ engine by lxmcf. It uses a fork of Slate with a WebAssembly port; see [Engine](#
 |---|---|
 | `game/` | The game's code (Odin) |
 | `game/content/` | Game content: fonts, emoji, shaders, sounds, asset definitions |
+| `survivors/` | Bloom Survivors, the second game (its own Odin package and `content/`) |
+| `site/` | The games hub page (a Slack-style workspace with one channel per game) |
 | `slate/` | The Slate engine, a **git submodule** pointing at the `web-port` branch of the fork |
 | `web/` | The browser page shell, JS glue and the content packer |
-| `tools/gen_sounds.py` | Generates the game's sound effects (original, synthesized) |
+| `tools/gen_sounds.py`, `tools/gen_sounds_survivors.py` | Generate each game's sound effects (original, synthesized) |
 | `build_desktop.ps1`, `build_web.ps1` | Build scripts for Windows (PowerShell) |
 | `build_desktop.sh` | Desktop build script for Linux (bash) |
 
@@ -120,6 +125,40 @@ These are passed with `-Define` (PowerShell) or `--define` (bash), e.g.
 - `BF_AUTOTEST=true`: the game plays itself (auto-snips quotable messages and types keywords).
 - `BF_CANYON=true`: drops straight into the hidden 3D level.
 
+## Bloom Survivors
+
+A survivors-style arena game set in the same channel. Bloom Bro fights off waves of
+people who hate bloom: Shadows, Potato PCs, 30fps Frans, patch notes and Legal. The
+weapons are graphics settings and fire on their own. Every level-up turns the bloom up,
+and the score multiplier with it. Survive 15 minutes, and three bosses, until Showcase
+Friday.
+
+- Controls: WASD, the arrow keys or a gamepad. The mouse works in menus.
+- Drop-in co-op: extra gamepads join at any time by pressing Start, up to four players.
+- Comfort: nothing strobes and brightness always eases in and out. On first launch the
+  game offers **Reduced effects**, which keeps a gentle glow and turns off the
+  white-outs, glare, hit glows and screen shake. You can change it later in Settings,
+  where there's also a cosmetic bloom cap. Neither setting changes the score multiplier.
+
+Build it with the same scripts, adding the game name:
+
+```powershell
+.\build_desktop.ps1 -Game survivors     # -> build/desktop-survivors/bloomsurvivors.exe
+.\build_web.ps1 -Game survivors         # -> build/web-survivors/
+```
+
+```bash
+./build_desktop.sh --game survivors    # -> build/desktop-survivors/bloomsurvivors
+```
+
+Leaving the game name out builds Don't Quote Me On That, as before.
+
+Dev build flags: `BS_AUTOTEST=true` plays a full run by itself and logs frame rate,
+enemy counts and progress. `BS_AUTOTEST_SPEED=6` runs the simulation faster, and
+`BS_AUTOTEST_MORTAL=true` lets the bot die.
+
+Sound effects: `python tools/gen_sounds_survivors.py`.
+
 ## Deploying to a website
 
 Upload the five files from `build/web/` to one folder on any static web host.
@@ -132,6 +171,10 @@ FTP is fine; use binary mode.
 - `index.data`
 
 No server code is needed. Player saves live in each browser's IndexedDB, per domain.
+
+The hub in `site/` expects each game in its own subfolder: Don't Quote Me On That in
+`dont-quote-me/` and Bloom Survivors in `bloom-survivors/`. Upload `site/index.html` and
+`site/assets/` to the hub's folder, and each game's five files to its subfolder.
 
 If your host serves `.wasm` with the wrong MIME type, the page falls back automatically.
 On Apache you can also add a `.htaccess` file next to the game:
@@ -193,6 +236,6 @@ git merge upstream/main
   (`game/content/files/bravofoxtrot/Twemoji-LICENSE-GRAPHICS.txt`)
 - **Font**: [Lato](https://www.latofonts.com), SIL Open Font License
   (`game/content/files/bravofoxtrot/Lato-OFL.txt`)
-- **Sound effects**: synthesized by `tools/gen_sounds.py`, original to this project
+- **Sound effects**: synthesized by `tools/gen_sounds.py` and `tools/gen_sounds_survivors.py`, original to this project
 
 All studios, games, consoles and people in the channel are fictional.
