@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#bravofoxtrot - Don't Quote Me On That</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas#canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+             color: #ffe9c7; font: 600 22px system-ui, sans-serif; text-shadow: 0 0 18px #ffb36b, 0 0 40px #ff8a3d; }
+  #loading small { margin-top: 10px; color: #8c929c; font-weight: 400; font-size: 14px; text-shadow: none; }
+  #credits { position: fixed; right: 8px; bottom: 4px; color: #555; font: 11px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="loading">#bravofoxtrot<small>loading the channel... (don't quote me on that)</small></div>
+<div id="credits">Powered by Slate + raylib. Emoji: Twemoji (CC-BY 4.0). Font: Lato (OFL).</div>
+<script src="odin.js"></script>
+<script>
+  var odinMemory = new odin.WasmMemoryInterface();
+  odinMemory.setIntSize(4);
+  var odinImports = odin.setupDefaultImports(odinMemory);
+
+  // raylib samples mouse buttons once per frame, so a click whose down and up land inside
+  // the same frame (fast trackpad taps, automation, throttled tabs) is never seen as
+  // "pressed". Hold any button-up until the game has run a frame since its button-down.
+  var gameFrames = 0;
+  var heldReleases = [];
+  (function () {
+    const downFrame = {};
+    window.addEventListener("mousedown", (ev) => {
+      downFrame[ev.button] = gameFrames;
+      if (Module.wantPointerLock && document.pointerLockElement !== Module.canvas && ev.target === Module.canvas) {
+        Module.canvas.requestPointerLock();
+      }
+      // GLFW only updates the cursor on mousemove; a press with no move before it
+      // (tap, automation) would hit wherever the cursor last was.
+      if (ev.target === Module.canvas) {
+        ev.target.dispatchEvent(new MouseEvent("mousemove", ev));
+      }
+    }, true);
+    window.addEventListener("mousemove", (ev) => {
+      if (document.pointerLockElement === Module.canvas) {
+        Module.lookX = (Module.lookX || 0) + ev.movementX;
+        Module.lookY = (Module.lookY || 0) + ev.movementY;
+      }
+    }, true);
+    window.addEventListener("mouseup", (ev) => {
+      if (ev.__delayed) return;
+      if (gameFrames > (downFrame[ev.button] ?? -1)) return;
+      ev.stopImmediatePropagation();
+      const copy = new MouseEvent("mouseup", ev);
+      copy.__delayed = true;
+      const target = ev.target;
+      heldReleases.push(() => target.dispatchEvent(copy));
+    }, true);
+
+    // Same for keys: a tap shorter than a frame would never register as a key press
+    const keyDownFrame = {};
+    window.addEventListener("keydown", (ev) => {
+      if (!ev.repeat) keyDownFrame[ev.code] = gameFrames;
+    }, true);
+    window.addEventListener("keyup", (ev) => {
+      if (ev.__delayed) return;
+      if (gameFrames > (keyDownFrame[ev.code] ?? -1)) return;
+      ev.stopImmediatePropagation();
+      const copy = new KeyboardEvent("keyup", ev);
+      // GLFW reads the legacy keyCode, which a constructed event leaves at 0
+      Object.defineProperty(copy, "keyCode", { get: () => ev.keyCode });
+      Object.defineProperty(copy, "which", { get: () => ev.which });
+      copy.__delayed = true;
+      const target = ev.target;
+      heldReleases.push(() => target.dispatchEvent(copy));
+    }, true);
+  })();
+
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    print: (text) => console.log(text),
+    printErr: (text) => console.error(text),
+    instantiateWasm: (imports, successCallback) => {
+      const merged = { ...odinImports, ...imports };
+      // Streaming needs the server to send .wasm as application/wasm; many shared hosts
+      // don't, so fall back to downloading the bytes and instantiating those.
+      const instantiate = () => WebAssembly.instantiateStreaming(fetch("index.wasm"), merged)
+        .catch(() => fetch("index.wasm").then((r) => r.arrayBuffer()).then((bytes) => WebAssembly.instantiate(bytes, merged)));
+      instantiate().then((output) => {
+        const exports = output.instance.exports;
+        odinMemory.setExports(exports);
+        odinMemory.setMemory(exports.memory);
+        successCallback(output.instance);
+      }).catch((err) => console.error("wasm instantiate failed", err));
+      return {};
+    },
+    onRuntimeInitialized: () => {
+      const FS = Module.FS;
+      try { FS.mkdir("/persistent"); } catch (e) {}
+      FS.mount(Module.IDBFS, {}, "/persistent");
+      FS.syncfs(true, () => {
+        const e = wasmExports;
+        e.web_init();
+        document.getElementById("loading").remove();
+        // Render at physical pixels (CSS size x devicePixelRatio) so high-DPI and
+        // scaled displays stay sharp; CSS keeps the canvas full-window and Emscripten
+        // maps mouse positions into canvas pixels.
+        const resize = () => {
+          const dpr = window.devicePixelRatio || 1;
+          e.web_resize(Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr));
+        };
+        window.addEventListener("resize", resize);
+        resize();
+        Module.canvas.focus();
+        const frame = () => {
+          const running = e.web_frame();
+          gameFrames++;
+          const releases = heldReleases;
+          heldReleases = [];
+          releases.forEach((release) => release());
+          if (running) {
+            window.requestAnimationFrame(frame);
+          }
+        };
+        window.requestAnimationFrame(frame);
+      });
+    },
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

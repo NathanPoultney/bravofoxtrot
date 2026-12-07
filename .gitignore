@@ -1,0 +1,16 @@
+# Toolchains (downloaded locally, see README)
+/tools/odin/
+/tools/emsdk/
+/tools/emsdk_install.log
+/tools/lua_dl/
+
+# Build output (the web build is what you upload to a website)
+/build/
+
+# Local editor / assistant settings
+/.claude/
+.vscode/
+*.pdb
+*.exe
+*.dll
+__pycache__/

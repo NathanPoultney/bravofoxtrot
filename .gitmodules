@@ -1,0 +1,4 @@
+[submodule "slate"]
+	path = slate
+	url = ../slate.git
+	branch = web-port
