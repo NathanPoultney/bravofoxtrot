@@ -69,7 +69,13 @@ audio_init :: proc() {
     }
 }
 
+// True while the host runs a simulation tick: sounds played then are sent to friends
+in_sim_tick: bool
+
 audio_play :: proc(sfx: Sfx, volume: f32 = 1, pitch: f32 = 1) {
+    if in_sim_tick && is_host() {
+        net.sfx_mask |= 1 << u32(sfx)
+    }
     if !sfx_found[sfx] || save.volume <= 0 {
         return
     }

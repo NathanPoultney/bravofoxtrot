@@ -135,6 +135,13 @@ Friday.
 
 - Controls: WASD, the arrow keys or a gamepad. The mouse works in menus.
 - Drop-in co-op: extra gamepads join at any time by pressing Start, up to four players.
+- Online co-op (web version only): **Play online > Host a game** shows a 4-character code.
+  Friends choose **Join with a code** and type it in, before or during a run. The host's
+  browser runs the game and friends connect straight to it over WebRTC. The only server
+  part is `survivors/web/signal.php`, a small PHP script that swaps connection details
+  until the browsers have found each other. Level-ups don't pause online: everyone gets
+  their own menu, and a few seconds' grace while picking. Some strict networks block
+  direct browser connections; there's no relay server.
 - Comfort: nothing strobes and brightness always eases in and out. On first launch the
   game offers **Reduced effects**, which keeps a gentle glow and turns off the
   white-outs, glare, hit glows and screen shake. You can change it later in Settings,
@@ -172,9 +179,14 @@ FTP is fine; use binary mode.
 
 No server code is needed. Player saves live in each browser's IndexedDB, per domain.
 
+Bloom Survivors has one extra file, `signal.php`, for online play. It needs PHP 7.4 or
+newer and a folder it can write to: it creates `rooms/` next to itself (with an
+`.htaccess` that blocks it from the web) and deletes rooms after 30 minutes. Without PHP
+the game still works; only Play online fails.
+
 The hub in `site/` expects each game in its own subfolder: Don't Quote Me On That in
 `dont-quote-me/` and Bloom Survivors in `bloom-survivors/`. Upload `site/index.html` and
-`site/assets/` to the hub's folder, and each game's five files to its subfolder.
+`site/assets/` to the hub's folder, and each game's files to its subfolder.
 
 If your host serves `.wasm` with the wrong MIME type, the page falls back automatically.
 On Apache you can also add a `.htaccess` file next to the game:

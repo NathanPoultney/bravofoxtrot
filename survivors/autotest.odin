@@ -72,8 +72,8 @@ autotest_step :: proc() {
             // Prefer things we don't have yet, so every weapon gets exercised
             pick := 0
             p := &run.players[run.choosing]
-            for i in 0 ..< run.choice_count {
-                if !choice_owned(p, run.choices[i]) && run.choices[i].kind == .Weapon {
+            for i in 0 ..< p.choice_count {
+                if !choice_owned(p, p.choices[i]) && p.choices[i].kind == .Weapon {
                     pick = i
                     break
                 }

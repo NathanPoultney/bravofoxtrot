@@ -47,8 +47,13 @@ init :: proc() {
 
 on_step :: proc(dt: f32) {
     g.real_time += dt
+    // Online games keep talking to each other whatever this screen is doing
+    if is_online() {
+        net_update(dt)
+    }
     // The whole game freezes while Slate's dev terminal (the ` key) is open
-    if slate.terminal_is_open() {
+    // (online, only this player's input does)
+    if slate.terminal_is_open() && !is_host() {
         return
     }
     g.time += dt
@@ -60,14 +65,18 @@ on_step :: proc(dt: f32) {
     update_nav()
     update_toasts(dt)
 
-    #partial switch g.screen {
-    case .Playing:
-        if g.nav.pause && !run.over {
-            set_screen(.Paused)
-            ui_consume()
-            break
+    if g.screen == .Playing && g.nav.pause && !run.over {
+        set_screen(.Paused)
+        ui_consume()
+    }
+
+    // The host's run keeps going behind its menus: friends are still playing
+    host_live := is_host() && net.run_active
+    simulate := (g.screen == .Playing && !is_client()) || (host_live && in_run_screen())
+    if simulate {
+        if !is_online() {
+            check_drop_in()
         }
-        check_drop_in()
         // Fixed 60Hz simulation, however fast the display runs
         run.accumulator += min(dt, 0.1) * autotest_speed()
         for run.accumulator >= SIM_DT {
@@ -75,20 +84,35 @@ on_step :: proc(dt: f32) {
             run_tick()
             run.banner.t += SIM_DT
             update_chat(SIM_DT)
-            if run.pending_levels > 0 && !run.over {
+            if host_live {
+                net_after_tick()
+            } else if run.pending_levels > 0 && !run.over {
                 break
             }
         }
-        if run.over {
-            if run.end_timer > 2.5 {
-                set_screen(.Results)
+        if g.screen == .Playing {
+            if run.over {
+                if run.end_timer > 2.5 {
+                    set_screen(.Results)
+                }
+            } else if !is_online() && run.pending_levels > 0 {
+                run.accumulator = 0
+                begin_level_up()
             }
-        } else if run.pending_levels > 0 {
-            run.accumulator = 0
-            begin_level_up()
         }
     }
+    update_view_cam(dt)
     autotest_step()
+}
+
+in_run_screen :: proc() -> bool {
+    #partial switch g.screen {
+    case .Playing, .Level_Up, .Paused, .Results:
+        return true
+    case .Settings:
+        return g.settings_return == .Paused
+    }
+    return false
 }
 
 on_draw :: proc(dt, alpha: f32) {
@@ -99,7 +123,7 @@ on_draw :: proc(dt, alpha: f32) {
     slate.clear_canvas(COL_BG)
     begin_layout_scale()
 
-    in_run := g.screen == .Playing || g.screen == .Level_Up || g.screen == .Paused || g.screen == .Results || (g.screen == .Settings && g.settings_return == .Paused)
+    in_run := in_run_screen()
     bloom_value: f32 = 0
     whiteout: f32 = 0
     if in_run {
@@ -119,8 +143,9 @@ on_draw :: proc(dt, alpha: f32) {
         draw_effects_prompt()
         bloom_value = 1
     case .Playing:
+        draw_online_level_up()
     case .Level_Up:
-        draw_level_up()
+        draw_level_up_screen()
     case .Paused:
         draw_paused()
     case .Results:
@@ -131,6 +156,15 @@ on_draw :: proc(dt, alpha: f32) {
     case .Achievements:
         draw_achievements()
         bloom_value = 3
+    case .Online:
+        draw_online()
+        bloom_value = 2
+    case .Join_Code:
+        draw_join_code()
+        bloom_value = 2
+    case .Lobby:
+        draw_lobby()
+        bloom_value = 2
     }
 
     draw_toasts()

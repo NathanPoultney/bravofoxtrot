@@ -80,6 +80,9 @@ toast_count: int
 TOAST_DURATION : f32 : 3.5
 
 unlock :: proc(achievement: Achievement) {
+    if is_host() && net.run_active {
+        net_broadcast_unlock(achievement)
+    }
     if save.unlocked[int(achievement)] {
         return
     }

@@ -46,6 +46,15 @@ Player :: struct {
     trail_timer:   f32,
     nerfed:        Weapon,
     nerf_timer:    f32,
+
+    // Level-up menu (each player has their own; online it doesn't pause)
+    choices:       [4]Choice,
+    choice_count:  int,
+    rerolls:       int,
+    pending_picks: int,
+    menu_open:     bool,
+    menu_time:     f32,
+    remote:        bool, // online: steered by a friend's browser
 }
 
 Enemy :: struct {
@@ -191,10 +200,7 @@ Run :: struct {
     xp:             int,
     xp_next:        int,
     pending_levels: int,
-    choices:        [4]Choice,
-    choice_count:   int,
-    choosing:       int, // which player is picking
-    rerolls:        int,
+    choosing:       int, // which player is picking (offline)
 
     kills:          int,
     score:          f64,
@@ -316,7 +322,6 @@ run_start :: proc() {
     run.level = 1
     run.xp_next = xp_for_level(1)
     run.boss_index = -1
-    run.rerolls = 2
     run.banter_timer = 12
     run.spawn_timer = 1
     run.elite_timer = 75
@@ -325,6 +330,9 @@ run_start :: proc() {
     give_weapon(&run.players[0], .Bloom_Aura)
     give_weapon(&run.players[0], .Lens_Flare)
     run.cam = {}
+    if is_host() {
+        net_start_run()
+    }
 
     save.runs += 1
     save_write()
@@ -349,6 +357,7 @@ player_join :: proc(index: int, gamepad: i32) {
     p.max_hp = 100
     p.hp = 100
     p.facing = {1, 0}
+    p.rerolls = 2
     // Spawn next to whoever is still up
     for &other in run.players {
         if other.active && !other.down && &other != p {
@@ -415,6 +424,8 @@ score_multiplier :: proc() -> f32 {
 run_tick :: proc() {
     dt := SIM_DT
     run.time += dt
+    in_sim_tick = true
+    defer in_sim_tick = false
 
     if run.over {
         run.end_timer += dt
@@ -547,7 +558,7 @@ update_spawner :: proc(dt: f32) {
 
     // A ring of Shadows now and then
     if minutes > 2 && rng_chance(&run.rng, 0.04) {
-        centre := run.cam
+        centre := spawn_centre()
         count := 16 + int(minutes * 2)
         for k in 0 ..< count {
             angle := f32(k) / f32(count) * math.TAU
@@ -585,7 +596,27 @@ spawn_position :: proc() -> Vector2 {
     angle := rng_range(&run.rng, 0, math.TAU)
     dir := from_angle(angle)
     // Ellipse that hugs the 16:9 view
-    return run.cam + {dir.x * 720, dir.y * 440}
+    return spawn_centre() + {dir.x * 720, dir.y * 440}
+}
+
+// Offline everyone shares one screen. Online each player has their own view,
+// so enemies arrive around a random player.
+spawn_centre :: proc() -> Vector2 {
+    if !is_online() {
+        return run.cam
+    }
+    up: [MAX_PLAYERS]int
+    n := 0
+    for p, i in run.players {
+        if p.active && !p.down {
+            up[n] = i
+            n += 1
+        }
+    }
+    if n == 0 {
+        return run.cam
+    }
+    return run.players[up[rng_int(&run.rng, n)]].pos
 }
 
 spawn_enemy :: proc(kind: Enemy_Kind, pos: Vector2) -> int {
@@ -658,6 +689,9 @@ spawn_boss :: proc(kind: Enemy_Kind) {
 
 show_banner :: proc(title, text: string, colour: Colour) {
     run.banner = {title = title, text = text, t = 0, colour = colour}
+    if is_host() && net.run_active {
+        net_broadcast_banner(title, text, colour)
+    }
 }
 
 // Staring Into The Sun's evolution: every so often the sun fills the screen
@@ -678,11 +712,12 @@ WHITEOUT_TIME : f32 : 1.8
 trigger_whiteout :: proc(owner: ^Player) {
     run.whiteout_timer = WHITEOUT_TIME
     damage := 60 * damage_mult(owner)
+    centre := is_online() ? owner.pos : run.cam
     for &e, i in run.enemies {
         if !e.alive {
             continue
         }
-        d := e.pos - run.cam
+        d := e.pos - centre
         if abs(d.x) < 680 && abs(d.y) < 400 {
             damage_enemy(i, damage, owner, normalise(d), 10, .Bloom_Aura)
         }

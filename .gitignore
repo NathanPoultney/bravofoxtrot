@@ -16,3 +16,6 @@
 __pycache__/
 site/dont-quote-me/
 site/bloom-survivors/
+
+# Online play rooms created by signal.php when tested locally
+survivors/web/rooms/

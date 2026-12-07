@@ -81,6 +81,9 @@ Screen :: enum {
     Results,
     Settings,
     Achievements,
+    Online,
+    Join_Code,
+    Lobby,
 }
 
 // Menu navigation pressed this frame, from the keyboard or any gamepad

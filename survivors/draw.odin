@@ -10,7 +10,7 @@ import slate "../slate/src"
 // =============================================================================
 
 to_screen :: proc(world: Vector2) -> Vector2 {
-    return world - run.cam + SCREEN_CENTRE
+    return world - view_cam + SCREEN_CENTRE
 }
 
 on_screen :: proc(world: Vector2, margin: f32) -> bool {
@@ -155,8 +155,8 @@ draw_world :: proc() {
 draw_floor :: proc() {
     slate.draw_rectangle(Rectangle{0, 0, f32(VIRTUAL_W), f32(VIRTUAL_H)}, COL_FLOOR)
     tile: f32 = 96
-    ox := -math.mod(run.cam.x - SCREEN_CENTRE.x, tile)
-    oy := -math.mod(run.cam.y - SCREEN_CENTRE.y, tile)
+    ox := -math.mod(view_cam.x - SCREEN_CENTRE.x, tile)
+    oy := -math.mod(view_cam.y - SCREEN_CENTRE.y, tile)
     if ox > 0 {ox -= tile}
     if oy > 0 {oy -= tile}
     for x := ox; x < f32(VIRTUAL_W); x += tile {
@@ -166,8 +166,8 @@ draw_floor :: proc() {
         slate.draw_rectangle(Rectangle{0, y, f32(VIRTUAL_W), 1}, COL_FLOOR_LINE)
     }
     // Scattered "dead pixels" so movement reads on an empty floor
-    base_x := int(math.floor((run.cam.x - SCREEN_CENTRE.x) / tile))
-    base_y := int(math.floor((run.cam.y - SCREEN_CENTRE.y) / tile))
+    base_x := int(math.floor((view_cam.x - SCREEN_CENTRE.x) / tile))
+    base_y := int(math.floor((view_cam.y - SCREEN_CENTRE.y) / tile))
     for ty in base_y - 1 ..= base_y + 9 {
         for tx in base_x - 1 ..= base_x + 14 {
             h := u32(tx * 73856093) ~ u32(ty * 19349663)
@@ -288,6 +288,9 @@ draw_players :: proc() {
         slate.draw_rectangle(Rectangle{bar.x, bar.y, bar.width * clamp(p.hp / p.max_hp, 0, 1), bar.height}, COL_BAD)
         if active_players() > 1 {
             text_centred(font_bold, i == 0 ? "P1" : (i == 1 ? "P2" : (i == 2 ? "P3" : "P4")), s + {0, 28}, 11, colour)
+        }
+        if is_online() && p.menu_open && i != net.slot {
+            text_centred(font_bold, "picking a setting...", s + {0, -46}, 11, COL_DIM)
         }
     }
 }

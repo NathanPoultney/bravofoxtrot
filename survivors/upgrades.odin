@@ -52,15 +52,15 @@ roll_choices :: proc(p: ^Player) {
     }
 
     want := 3 + (p.passives[.HDR] >= 3 ? 1 : 0)
-    run.choice_count = min(n, want)
-    for i in 0 ..< run.choice_count {
-        run.choices[i] = pool[i]
+    p.choice_count = min(n, want)
+    for i in 0 ..< p.choice_count {
+        p.choices[i] = pool[i]
     }
     // Everything maxed out: offer the consolation prizes
-    if run.choice_count == 0 {
-        run.choices[0] = {kind = .Heal}
-        run.choices[1] = {kind = .Bloom}
-        run.choice_count = 2
+    if p.choice_count == 0 {
+        p.choices[0] = {kind = .Heal}
+        p.choices[1] = {kind = .Bloom}
+        p.choice_count = 2
     }
 }
 
@@ -158,12 +158,27 @@ choice_colour :: proc(c: Choice) -> Colour {
 // The screen
 // -----------------------------------------------------------------------------
 
-draw_level_up :: proc() {
+// Offline: the game is paused on the Level_Up screen
+draw_level_up_screen :: proc() {
     p := &run.players[run.choosing]
-    dim_screen(150)
+    pick, reroll := draw_level_up(p, run.choosing, 150)
+    if pick >= 0 {
+        pick_choice(pick)
+    } else if reroll {
+        p.rerolls -= 1
+        unlock(.Reset_To_Defaults)
+        roll_choices(p)
+        g.menu_index = 0
+    }
+}
+
+// The menu for one player. Returns the choice picked (or -1), or a reroll.
+draw_level_up :: proc(p: ^Player, index: int, dim: u8) -> (pick: int, reroll: bool) {
+    pick = -1
+    dim_screen(dim)
 
     w: f32 = 640
-    rows := run.choice_count
+    rows := p.choice_count
     h := 150 + f32(rows) * 86 + 70
     x := (f32(VIRTUAL_W) - w) * 0.5
     y := (f32(VIRTUAL_H) - h) * 0.5
@@ -176,7 +191,7 @@ draw_level_up :: proc() {
     text_right(font_bold, fmt.bprintf(buf[:], "Level %d", run.level), {x + w - 20, y + 14}, 17, COL_SUN)
 
     sub: [128]u8
-    who := active_players() > 1 ? PLAYER_NAMES[run.choosing] : "Bloom Bro"
+    who := active_players() > 1 ? PLAYER_NAMES[index] : "Bloom Bro"
     draw_label(font_regular, fmt.bprintf(sub[:], "%s, pick a setting to turn up. Bloom is now %s (x%.2f score).", who, bloom_name(run.bloom), bloom_level_at(run.bloom).multiplier), {x + 20, y + 60}, 15, COL_DIM, w - 40)
 
     // Tabs, purely decorative
@@ -194,7 +209,7 @@ draw_level_up :: proc() {
 
     menu_begin(rows + 1)
     for i in 0 ..< rows {
-        c := run.choices[i]
+        c := p.choices[i]
         r := Rectangle{x + 20, y + 126 + f32(i) * 86, w - 40, 76}
         hovered := point_in_rect(g.mouse, r)
         if hovered && g.mouse_moved {
@@ -219,24 +234,26 @@ draw_level_up :: proc() {
         if (hovered && mouse_clicked()) || (focused && g.nav.confirm && !ui_consumed) {
             ui_consume()
             audio_play(.Click)
-            pick_choice(i)
+            pick = i
             return
         }
     }
 
     // Reroll, dressed up as the classic button
     reroll_label: [48]u8
-    label := run.rerolls > 0 ? fmt.bprintf(reroll_label[:], "Reset to defaults (%d left)", run.rerolls) : "Reset to defaults (none left)"
-    if menu_button({x + w * 0.5 - 150, y + h - 58, 300, 40}, label, rows) && run.rerolls > 0 {
-        run.rerolls -= 1
-        unlock(.Reset_To_Defaults)
-        roll_choices(p)
-        g.menu_index = 0
+    label := p.rerolls > 0 ? fmt.bprintf(reroll_label[:], "Reset to defaults (%d left)", p.rerolls) : "Reset to defaults (none left)"
+    if menu_button({x + w * 0.5 - 150, y + h - 58, 300, 40}, label, rows) && p.rerolls > 0 {
+        reroll = true
     }
+    if is_online() {
+        draw_label(font_regular, "the game keeps going while you pick", {x + 20, y + h - 14}, 12, COL_DIM)
+    }
+    return
 }
 
 pick_choice :: proc(i: int) {
-    apply_choice(&run.players[run.choosing], run.choices[i])
+    p := &run.players[run.choosing]
+    apply_choice(p, p.choices[i])
     run.pending_levels -= 1
     if run.pending_levels > 0 {
         begin_level_up()

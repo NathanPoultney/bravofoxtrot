@@ -31,29 +31,48 @@ draw_title :: proc() {
     text_centred(font_black, "BLOOM SURVIVORS", {cx, 176 + wobble}, 84, {255, 246, 220, 255})
     text_centred(font_regular, "the shadows are coming. turn the bloom up.", {cx, 276}, 18, COL_SUN)
 
-    menu_begin(4)
     bx := cx - 140
-    if menu_button({bx, 330, 280, 48}, "Play", 0, true) {
-        run_start()
-        return
-    }
-    if menu_button({bx, 388, 280, 42}, "Settings", 1) {
-        g.settings_return = .Title
-        set_screen(.Settings)
-        return
-    }
-    if menu_button({bx, 440, 280, 42}, "Achievements", 2) {
-        set_screen(.Achievements)
-        return
-    }
-    when ODIN_OS != .JS {
-        if menu_button({bx, 492, 280, 42}, "Quit", 3) {
-            slate.set_window_should_close(true)
+    when ONLINE_SUPPORTED {
+        // Web: solo, online, settings, achievements, how to play
+        menu_begin(5)
+        if menu_button({bx, 316, 280, 46}, "Play solo", 0, true) {
+            run_start()
+            return
+        }
+        if menu_button({bx, 368, 280, 42}, "Play online", 1) {
+            set_screen(.Online)
+            return
+        }
+        if menu_button({bx, 416, 280, 38}, "Settings", 2) {
+            g.settings_return = .Title
+            set_screen(.Settings)
+            return
+        }
+        if menu_button({bx, 460, 280, 38}, "Achievements", 3) {
+            set_screen(.Achievements)
+            return
+        }
+        // There's nothing to quit to in a browser tab
+        if menu_button({bx, 504, 280, 38}, "How to play", 4) {
+            show_how_to = !show_how_to
         }
     } else {
-        // There's nothing to quit to in a browser tab
-        if menu_button({bx, 492, 280, 42}, "How to play", 3) {
-            show_how_to = !show_how_to
+        menu_begin(4)
+        if menu_button({bx, 330, 280, 48}, "Play", 0, true) {
+            run_start()
+            return
+        }
+        if menu_button({bx, 388, 280, 42}, "Settings", 1) {
+            g.settings_return = .Title
+            set_screen(.Settings)
+            return
+        }
+        if menu_button({bx, 440, 280, 42}, "Achievements", 2) {
+            set_screen(.Achievements)
+            return
+        }
+        if menu_button({bx, 492, 280, 42}, "Quit", 3) {
+            slate.set_window_should_close(true)
         }
     }
 
@@ -62,7 +81,11 @@ draw_title :: proc() {
     best: [16]u8
     text_centred(font_regular, fmt.bprintf(stats[:], "High score %d   |   Best time %s   |   Achievements %d/%d", save.high_score, format_clock(save.best_time, best[:]), unlocked, total), {cx, 560}, 15, COL_DIM)
     text_centred(font_regular, "Move: WASD / arrows / left stick   |   Weapons fire on their own   |   Pause: Esc / Start", {cx, 590}, 14, COL_DIM)
-    text_centred(font_regular, "Extra controllers can drop in at any time with Start", {cx, 612}, 14, COL_DIM)
+    when ONLINE_SUPPORTED {
+        text_centred(font_regular, "Extra controllers can drop in with Start, or play online with friends using a code", {cx, 612}, 14, COL_DIM)
+    } else {
+        text_centred(font_regular, "Extra controllers can drop in at any time with Start", {cx, 612}, 14, COL_DIM)
+    }
     if save.reduced_effects {
         text_centred(font_bold, "Reduced effects is on (change it in Settings)", {cx, 640}, 13, COL_LINK)
     }
@@ -85,7 +108,7 @@ draw_how_to :: proc() {
         "Elites and bosses drop GPUs. Max a weapon and its partner setting, then open a GPU to evolve it.",
         "Sunglasses turn the bloom down for a bit. Patch notes nerf it. Legal sends letters.",
         "Survive 15 minutes until Showcase Friday.",
-        "Friends can drop in with a second controller.",
+        "Friends can drop in with a second controller, or online: Play online > Host a game, then share the code.",
     }
     y := r.y + 66
     for line in lines {
@@ -133,8 +156,13 @@ draw_effects_prompt :: proc() {
 draw_paused :: proc() {
     dim_screen(190)
     cx := SCREEN_CENTRE.x
-    text_centred(font_black, "Away (paused)", {cx, 170}, 44, COL_TEXT)
-    text_centred(font_regular, "your status is set to away. the shadows are being polite about it", {cx, 228}, 16, COL_DIM)
+    if is_online() {
+        text_centred(font_black, "Away (not paused)", {cx, 170}, 44, COL_TEXT)
+        text_centred(font_regular, "it's an online game, so the shadows keep coming. you can't move while you're away", {cx, 228}, 16, COL_DIM)
+    } else {
+        text_centred(font_black, "Away (paused)", {cx, 170}, 44, COL_TEXT)
+        text_centred(font_regular, "your status is set to away. the shadows are being polite about it", {cx, 228}, 16, COL_DIM)
+    }
     menu_begin(3)
     if menu_button({cx - 140, 290, 280, 48}, "Resume", 0, true) || g.nav.back {
         ui_consume()
@@ -146,7 +174,12 @@ draw_paused :: proc() {
         set_screen(.Settings)
         return
     }
-    if menu_button({cx - 140, 406, 280, 44}, "Quit to title", 2) {
+    if is_online() {
+        if menu_button({cx - 140, 406, 280, 44}, is_host() ? "End the game for everyone" : "Leave the game", 2) {
+            net_leave()
+            set_screen(.Title)
+        }
+    } else if menu_button({cx - 140, 406, 280, 44}, "Quit to title", 2) {
         end_run(false)
         set_screen(.Title)
     }
@@ -274,11 +307,27 @@ draw_results :: proc() {
     draw_rich(font_regular, q.text, {qr.x + 62, qr.y + 50}, 15, {210, 214, 222, 255}, qr.width - 80)
 
     menu_begin(2)
+    if is_client() {
+        if net.host_left {
+            text_centred(font_bold, "the host left the game", {cx, 530}, 15, COL_BAD)
+        } else {
+            text_centred(font_bold, "waiting for the host to start another run...", {cx, 530}, 15, COL_DIM)
+        }
+        if menu_button({cx - 140, 556, 280, 48}, "Leave", 0, true) {
+            net_leave()
+            set_screen(.Title)
+        }
+        return
+    }
     if menu_button({cx - 290, 548, 280, 48}, "Play again", 0, true) {
         run_start()
         return
     }
-    if menu_button({cx + 10, 548, 280, 48}, "Back to title", 1) {
+    if is_host() {
+        if menu_button({cx + 10, 548, 280, 48}, "Back to lobby", 1) {
+            net_back_to_lobby()
+        }
+    } else if menu_button({cx + 10, 548, 280, 48}, "Back to title", 1) {
         set_screen(.Title)
     }
 }

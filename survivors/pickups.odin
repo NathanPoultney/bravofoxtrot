@@ -73,7 +73,16 @@ add_xp :: proc(amount: int) {
         run.xp -= run.xp_next
         run.level += 1
         run.xp_next = xp_for_level(run.level)
-        run.pending_levels += 1
+        if is_online() {
+            // Everyone gets a pick, and nobody waits for anyone
+            for &pl in run.players {
+                if pl.active {
+                    pl.pending_picks += 1
+                }
+            }
+        } else {
+            run.pending_levels += 1
+        }
         level_up_bloom()
     }
 }
@@ -240,6 +249,9 @@ spawn_fx :: proc(kind: Fx_Kind, a, b: Vector2, life, radius: f32, colour: Colour
         }
     }
     run.fx[slot] = {alive = true, kind = kind, a = a, b = b, life = life, radius = radius, colour = colour}
+    if is_host() {
+        net_record_fx(kind, a, b, life, radius, colour)
+    }
 }
 
 update_fx :: proc(dt: f32) {
@@ -276,6 +288,9 @@ spawn_number :: proc(pos: Vector2, value: int, crit: bool) {
         }
     }
     run.numbers[oldest] = {alive = true, crit = crit, pos = pos, value = value}
+    if is_host() {
+        net_record_number(pos, value, crit)
+    }
 }
 
 // Used by the draw code

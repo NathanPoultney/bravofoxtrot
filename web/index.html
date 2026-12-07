@@ -112,17 +112,30 @@
         window.addEventListener("resize", resize);
         resize();
         Module.canvas.focus();
+        // Each frame asks for the next one. Stale requests (left over from
+        // frames the keep-alive below ran) are ignored by generation.
+        let generation = 0;
+        let waiting = false;
+        const next = () => {
+          const mine = ++generation;
+          waiting = true;
+          window.requestAnimationFrame(() => { if (mine === generation && waiting) frame(); });
+        };
         const frame = () => {
+          waiting = false;
           const running = e.web_frame();
           gameFrames++;
           const releases = heldReleases;
           heldReleases = [];
           releases.forEach((release) => release());
           if (running) {
-            window.requestAnimationFrame(frame);
+            next();
           }
         };
-        window.requestAnimationFrame(frame);
+        // Games that need to keep running in a background tab (online play)
+        // drive frames from a worker timer while the tab is hidden
+        window.__keepAliveFrame = () => { if (waiting) frame(); };
+        next();
       });
     },
   };

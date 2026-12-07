@@ -253,6 +253,13 @@ spawn_grain :: proc(p: ^Player, at: Vector2, damage, radius: f32) {
 }
 
 spawn_trail :: proc(p: ^Player, life: f32) {
+    add_trail_point(i8(player_index(p)), p.pos, life)
+    if is_host() {
+        net_record_trail(p.pos, life)
+    }
+}
+
+add_trail_point :: proc(owner: i8, pos: Vector2, life: f32) {
     oldest := 0
     for &t, i in run.trail {
         if !t.alive {
@@ -263,7 +270,7 @@ spawn_trail :: proc(p: ^Player, life: f32) {
             oldest = i
         }
     }
-    run.trail[oldest] = {alive = true, owner = i8(player_index(p)), pos = p.pos, life = life, max = life}
+    run.trail[oldest] = {alive = true, owner = owner, pos = pos, life = life, max = life}
 }
 
 update_projectiles :: proc(dt: f32) {

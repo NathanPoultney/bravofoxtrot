@@ -48,6 +48,9 @@ chat_post :: proc(author: int, text: string) {
     }
     chat_lines[chat_count] = {author = author, text = text}
     chat_count += 1
+    if is_host() && net.run_active {
+        net_broadcast_chat(author, text)
+    }
 }
 
 chat_post_later :: proc(author: int, text: string, delay: f32) {

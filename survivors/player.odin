@@ -123,9 +123,12 @@ PLAYER_JOIN_LINES := [MAX_PLAYERS]string{"", "Bloom Bro 2 joined #bloom-survivor
 // Update ---------------------------------------------------------------------
 
 update_players :: proc(dt: f32) {
-    for &p in run.players {
+    for &p, i in run.players {
         if !p.active {
             continue
+        }
+        if p.menu_open {
+            p.menu_time += dt
         }
         if p.down {
             p.down_timer -= dt
@@ -138,7 +141,16 @@ update_players :: proc(dt: f32) {
             continue
         }
 
-        p.move = autotest_enabled() ? autotest_move(&p) : read_move(&p)
+        if p.remote {
+            p.move = net.remote_move[i]
+        } else if is_host() && i == 0 && g.screen != .Playing {
+            p.move = {} // the host is in the pause menu
+        } else {
+            p.move = autotest_enabled() ? autotest_move(&p) : read_move(&p)
+        }
+        if p.menu_open {
+            p.move = {} // picking a setting
+        }
         if length(p.move) > 0.1 {
             p.facing = normalise(p.move)
         }
@@ -155,6 +167,10 @@ update_players :: proc(dt: f32) {
 
 hurt_player :: proc(p: ^Player, damage: f32) {
     if p.iframes > 0 || p.down {
+        return
+    }
+    // A few seconds' grace while picking a level-up online
+    if p.menu_open && p.menu_time < MENU_SAFE_TIME {
         return
     }
     p.hp -= damage
