@@ -55,6 +55,33 @@ Player :: struct {
     menu_open:     bool,
     menu_time:     f32,
     remote:        bool, // online: steered by a friend's browser
+
+    // Newer cards
+    specials:      bit_set[Special; u16],
+    early:         Weapon, // the Early Access weapon
+    short_picks:   int, // Pre-Order Bonus: level-ups with only 2 cards
+    season_timer:  f32,
+    precompile:    f32, // Shader Precompile boost time left
+    party:         f32, // Party Chat boost time left
+    counter_timer: f32, // Input Lag: counter-pulse pending
+    counter_cd:    f32,
+    still:         f32, // Lurker Mode: time standing still
+    stealth:       f32,
+    stealth_cd:    f32,
+    hype:          f32, // Hype Train: recent kills
+    train:         f32, // Hype Train: angle
+    fog:           Vector2, // Volumetric Fog: the cloud's centre
+    grudge:        int, // Well, Actually: who hurt you last (-1 = nobody)
+    grudge_t:      f32,
+    echo:          [16]Echo, // DLSS Frame Generation: recent hits
+    echo_n:        int,
+    aftershocks:   int, // Earthquake Mode
+    aftershock_t:  f32,
+}
+
+Echo :: struct {
+    pos:    Vector2,
+    amount: f32,
 }
 
 Enemy :: struct {
@@ -74,12 +101,23 @@ Enemy :: struct {
     phase:  int,
     aim:    Vector2,
     hit_cd: [Weapon]f32,
+    // Status effects from the newer weapons
+    slow:    f32, // fraction of speed lost
+    slow_t:  f32,
+    freeze:  f32,
+    confuse: f32,
+    tilt:    f32, // Tilt-Shift: shrunk
+    shred:   int, // Anti-Aliasing: armour stripped, +8% damage taken each
 }
 
 Projectile_Kind :: enum u8 {
     Flare,
     Grain,
     Letter, // hostile: a cease and desist
+    Shard,  // Tessellation
+    Halo,   // Ambient Occlusion
+    Leak,   // The Leak
+    Static, // Analog Horror
 }
 
 Projectile :: struct {
@@ -95,6 +133,8 @@ Projectile :: struct {
     spin:   f32,
     hits:   [8]i32,
     hit_n:  int,
+    source: Weapon,
+    gen:    int, // Tessellation: how many times it has split
 }
 
 Gem :: struct {
@@ -144,6 +184,9 @@ Trail :: struct {
     life:   f32,
     max:    f32,
     tick:   f32,
+    damage: f32,
+    hue:    u8, // 0 motion blur, 1-3 red/green/blue (RGB Gaming)
+    freeze: bool, // Cinematic 24fps
 }
 
 Number :: struct {
@@ -159,12 +202,14 @@ Choice_Kind :: enum u8 {
     Passive,
     Heal,
     Bloom,
+    Special,
 }
 
 Choice :: struct {
     kind:    Choice_Kind,
     weapon:  Weapon,
     passive: Passive,
+    special: Special,
 }
 
 Banner :: struct {
@@ -226,6 +271,8 @@ Run :: struct {
     perf_kills:     int,
     bosses_beaten:  int,
     coop:           bool,
+    bloom_bonus:    f32, // Uncap Bloom
+    perf_mode:      bool, // Performance Mode: bloom held at Low
 }
 
 run: Run
@@ -329,6 +376,7 @@ run_start :: proc() {
     run.players[0].pos = {}
     give_weapon(&run.players[0], .Bloom_Aura)
     give_weapon(&run.players[0], .Lens_Flare)
+    showcase_loadout(&run.players[0])
     run.cam = {}
     if is_host() {
         net_start_run()
@@ -358,6 +406,7 @@ player_join :: proc(index: int, gamepad: i32) {
     p.hp = 100
     p.facing = {1, 0}
     p.rerolls = 2
+    p.grudge = -1
     // Spawn next to whoever is still up
     for &other in run.players {
         if other.active && !other.down && &other != p {
@@ -412,6 +461,9 @@ bloom_effective :: proc() -> f32 {
     }
     if run.patch > 0 {
         b *= 0.6
+    }
+    if run.perf_mode {
+        b = min(b, 1)
     }
     return clamp(b, 0, BLOOM_MAX)
 }
@@ -562,7 +614,7 @@ update_spawner :: proc(dt: f32) {
         count := 16 + int(minutes * 2)
         for k in 0 ..< count {
             angle := f32(k) / f32(count) * math.TAU
-            spawn_enemy(.Shadow, centre + from_angle(angle) * 720)
+            spawn_enemy(.Shadow, centre + from_angle(angle) * 720 / world_zoom_for(widest_fov()))
         }
         return
     }
@@ -596,7 +648,8 @@ spawn_position :: proc() -> Vector2 {
     angle := rng_range(&run.rng, 0, math.TAU)
     dir := from_angle(angle)
     // Ellipse that hugs the 16:9 view
-    return spawn_centre() + {dir.x * 720, dir.y * 440}
+    view := 1 / world_zoom_for(widest_fov())
+    return spawn_centre() + {dir.x * 720 * view, dir.y * 440 * view}
 }
 
 // Offline everyone shares one screen. Online each player has their own view,

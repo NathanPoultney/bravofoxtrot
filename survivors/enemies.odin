@@ -17,9 +17,28 @@ update_enemies :: proc(dt: f32) {
             cd -= dt
         }
         e.flash = max(e.flash - dt, 0)
+        e.freeze = max(e.freeze - dt, 0)
+        e.confuse = max(e.confuse - dt, 0)
+        e.tilt = max(e.tilt - dt, 0)
+        e.slow_t -= dt
+        if e.slow_t <= 0 {
+            e.slow = 0
+        }
+        boss := is_boss(e.kind)
+        // Frozen enemies (reading a leak, stuck mid-frame) don't even tick
+        if e.freeze > 0 && !boss {
+            e.pos += e.knock * dt
+            e.knock *= max(1 - dt * 8, 0)
+            continue
+        }
         e.timer += dt
 
-        target := nearest_player(e.pos)
+        // Hidden players (Lurker Mode) can't be chased: enemies wander instead
+        target := nearest_visible_player(e.pos)
+        lost := target == nil
+        if lost {
+            target = nearest_player(e.pos)
+        }
         if target == nil {
             continue
         }
@@ -36,51 +55,57 @@ update_enemies :: proc(dt: f32) {
         }
 
         velocity := dir * e.speed
-        switch e.kind {
-        case .Fran30:
-            // Moves in chunky 30fps... well, 4fps jumps
-            velocity = {}
-            if e.timer >= 0.25 {
-                e.timer -= 0.25
-                e.pos += dir * e.speed * 0.25
-            }
-        case .Perf_Mode:
-            wobble := math.sin(e.timer * 9) * 0.5
-            velocity = (dir + Vector2{-dir.y, dir.x} * wobble) * e.speed
-        case .Legal:
-            // Keeps its distance and serves you papers
-            if dist < 240 {
-                velocity = -dir * e.speed * 0.6
-            } else if dist < 320 {
+        if (lost || e.confuse > 0) && !boss {
+            // Lost in the fog: drift about
+            velocity = from_angle(e.timer * 1.3 + f32(i)) * e.speed * 0.6
+        } else {
+            switch e.kind {
+            case .Fran30:
+                // Moves in chunky 30fps... well, 4fps jumps
                 velocity = {}
-            }
-            if e.timer > 2.6 {
-                e.timer = 0
-                spawn_letter(e.pos, dir, e.damage)
-            }
-        case .Boss_Fran:
-            velocity = update_boss_fran(&e, dir, dt)
-        case .Boss_Pam:
-            if e.timer > 5 {
-                e.timer = 0
-                for k in 0 ..< 5 {
-                    angle := f32(k) / 5 * math.TAU
-                    spawn_enemy(.Patch_Scroll, e.pos + from_angle(angle) * 70)
+                if e.timer >= 0.25 {
+                    e.timer -= 0.25
+                    e.pos += dir * e.speed * 0.25 * (1 - e.slow)
                 }
-                chat_post(PAM, PAM_SUMMON_LINES[rng_int(&fx_rng, len(PAM_SUMMON_LINES))])
-            }
-        case .Boss_Eclipse:
-            if e.timer > 6 {
-                e.timer = 0
-                count := 14
-                for k in 0 ..< count {
-                    angle := f32(k) / f32(count) * math.TAU
-                    spawn_enemy(.Shadow, target.pos + from_angle(angle) * 520)
+            case .Perf_Mode:
+                wobble := math.sin(e.timer * 9) * 0.5
+                velocity = (dir + Vector2{-dir.y, dir.x} * wobble) * e.speed
+            case .Legal:
+                // Keeps its distance and serves you papers
+                if dist < 240 {
+                    velocity = -dir * e.speed * 0.6
+                } else if dist < 320 {
+                    velocity = {}
                 }
+                if e.timer > 2.6 {
+                    e.timer = 0
+                    spawn_letter(e.pos, dir, e.damage)
+                }
+            case .Boss_Fran:
+                velocity = update_boss_fran(&e, dir, dt)
+            case .Boss_Pam:
+                if e.timer > 5 {
+                    e.timer = 0
+                    for k in 0 ..< 5 {
+                        angle := f32(k) / 5 * math.TAU
+                        spawn_enemy(.Patch_Scroll, e.pos + from_angle(angle) * 70)
+                    }
+                    chat_post(PAM, PAM_SUMMON_LINES[rng_int(&fx_rng, len(PAM_SUMMON_LINES))])
+                }
+            case .Boss_Eclipse:
+                if e.timer > 6 {
+                    e.timer = 0
+                    count := 14
+                    for k in 0 ..< count {
+                        angle := f32(k) / f32(count) * math.TAU
+                        spawn_enemy(.Shadow, target.pos + from_angle(angle) * 520)
+                    }
+                }
+            case .Shadow, .Potato, .Lurker, .Patch_Scroll:
             }
-        case .Shadow, .Potato, .Lurker, .Patch_Scroll:
         }
 
+        velocity *= 1 - e.slow
         e.pos += (velocity + e.knock) * dt
         e.knock *= max(1 - dt * 8, 0)
 
@@ -116,6 +141,11 @@ update_enemies :: proc(dt: f32) {
 }
 
 touch_player :: proc(e: ^Enemy, index: int, p: ^Player) {
+    if p.iframes <= 0 {
+        // Well, Actually remembers who did it
+        p.grudge = index
+        p.grudge_t = 3
+    }
     #partial switch e.kind {
     case .Patch_Scroll:
         // Day-one patch: the scroll is used up, and your bloom is nerfed for a bit
@@ -215,6 +245,28 @@ damage_enemy :: proc(index: int, amount: f32, owner: ^Player, dir: Vector2, knoc
     if e.kind == .Boss_Eclipse {
         damage *= 1 + bloom_effective() * 0.15
     }
+    if owner != nil && (e.kind == .Shadow || e.kind == .Boss_Eclipse) {
+        damage *= 1 + 0.12 * f32(owner.passives[.Shadow_Quality])
+    }
+    damage *= 1 + 0.08 * f32(e.shred)
+    if e.tilt > 0 {
+        damage *= 1.3
+    }
+    // Mod Powers: now and then an ordinary enemy just gets banned
+    banned := false
+    if owner != nil && owner.passives[.Mod_Powers] > 0 && !e.elite && !is_boss(e.kind) && rng_chance(&run.rng, 0.005 * f32(owner.passives[.Mod_Powers])) {
+        banned = true
+        damage = max(damage, e.hp)
+        spawn_fx(.Ring, e.pos, {}, 0.4, 40, {72, 201, 176, 220})
+        if fx_rng_chance(0.05) {
+            chat_post(MORGAN, "banned. no appeals :zap:")
+        }
+    }
+    // DLSS Frame Generation keeps a record of your recent hits
+    if owner != nil && source != .Frame_Gen {
+        owner.echo[owner.echo_n % len(owner.echo)] = {e.pos, damage}
+        owner.echo_n += 1
+    }
     e.hp -= damage
     e.flash = 0.1
     if !is_boss(e.kind) {
@@ -223,7 +275,10 @@ damage_enemy :: proc(index: int, amount: f32, owner: ^Player, dir: Vector2, knoc
     }
     spawn_number(e.pos + {rng_range(&fx_rng, -8, 8), -e.radius}, int(math.ceil(damage)), crit)
     audio_play(.Hit, 1, rng_range(&fx_rng, 0.9, 1.15))
-    if e.hp <= 0 {
+    if e.hp <= 0 || banned {
+        if owner != nil {
+            owner.hype += 1
+        }
         kill_enemy(index)
     }
 }
@@ -300,4 +355,20 @@ defeat_boss :: proc(e: ^Enemy, achievement: Achievement) {
     spawn_pickup(.Energy_Drink, e.pos + {40, 0})
     spawn_fx(.Ring, e.pos, {}, 1.2, 400, {255, 240, 200, 220})
     run.score += 5000 * f64(score_multiplier())
+}
+
+nearest_visible_player :: proc(from: Vector2) -> ^Player {
+    best: ^Player
+    best_d: f32 = 1e12
+    for &p in run.players {
+        if !p.active || p.down || is_hidden(&p) {
+            continue
+        }
+        d := length_sq(p.pos - from)
+        if d < best_d {
+            best_d = d
+            best = &p
+        }
+    }
+    return best
 }

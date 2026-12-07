@@ -160,9 +160,16 @@ Build it with the same scripts, adding the game name:
 
 Leaving the game name out builds Don't Quote Me On That, as before.
 
+Level-ups offer graphics settings as cards: 18 weapons (9 of them evolve when maxed
+alongside their partner setting and a GPU drop) and 15 passive settings. Now and then a
+**cursed** card (red, a trade-off such as Performance Mode or Early Access) or, in co-op,
+a **co-op** card (Screen Share, Revive Token, ...) takes a slot.
+
 Dev build flags: `BS_AUTOTEST=true` plays a full run by itself and logs frame rate,
-enemy counts and progress. `BS_AUTOTEST_SPEED=6` runs the simulation faster, and
-`BS_AUTOTEST_MORTAL=true` lets the bot die.
+enemy counts, progress and every card it picks (it prefers cursed cards and new
+weapons). `BS_AUTOTEST_SPEED=6` runs the simulation faster, `BS_AUTOTEST_MORTAL=true`
+lets the bot die, and `BS_SHOWCASE=true` starts every run with every weapon maxed and
+evolved, to see them all at once.
 
 Sound effects: `python tools/gen_sounds_survivors.py`.
 

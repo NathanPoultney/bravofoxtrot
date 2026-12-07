@@ -14,6 +14,8 @@ import slate "../slate/src"
 BS_AUTOTEST :: #config(BS_AUTOTEST, false)
 BS_AUTOTEST_SPEED :: #config(BS_AUTOTEST_SPEED, 4)
 BS_AUTOTEST_MORTAL :: #config(BS_AUTOTEST_MORTAL, false)
+// Dev: start every run with every weapon and evolution, to see them all at once
+BS_SHOWCASE :: #config(BS_SHOWCASE, false)
 
 autotest_next_log: f32
 autotest_worst_fps: int = 1000
@@ -70,13 +72,35 @@ autotest_step :: proc() {
             autotest_next_log = 0
         case .Level_Up:
             // Prefer things we don't have yet, so every weapon gets exercised
+            // Prefer cursed cards, then new weapons, then new passives, so
+            // everything gets exercised
             pick := 0
             p := &run.players[run.choosing]
+            best := -1
             for i in 0 ..< p.choice_count {
-                if !choice_owned(p, p.choices[i]) && p.choices[i].kind == .Weapon {
-                    pick = i
-                    break
+                c := p.choices[i]
+                score := 0
+                switch {
+                case c.kind == .Special:
+                    score = 3
+                case c.kind == .Weapon && !choice_owned(p, c):
+                    score = 2
+                case c.kind == .Passive && !choice_owned(p, c):
+                    score = 1
                 }
+                if score > best {
+                    best = score
+                    pick = i
+                }
+            }
+            c := p.choices[pick]
+            #partial switch c.kind {
+            case .Special:
+                fmt.printf("[autotest] picked special %v\n", c.special)
+            case .Weapon:
+                fmt.printf("[autotest] picked weapon %v\n", c.weapon)
+            case .Passive:
+                fmt.printf("[autotest] picked passive %v\n", c.passive)
             }
             pick_choice(pick)
         case .Results:
@@ -119,5 +143,17 @@ autotest_step :: proc() {
                 }
             }
         }
+    }
+}
+
+showcase_loadout :: proc(p: ^Player) {
+    when BS_SHOWCASE {
+        for w in Weapon {
+            p.weapons[w] = MAX_LEVEL
+            p.evolved[w] = WEAPON_INFO[w].evolves
+        }
+        p.weapon_count = 0
+        p.passives[.Draw_Calls] = 3
+        p.passives[.Field_Of_View] = 3
     }
 }

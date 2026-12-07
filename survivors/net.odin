@@ -62,6 +62,7 @@ Number_Event :: struct {
 Trail_Event :: struct {
     pos:  Vector2,
     life: f32,
+    hue:  u8,
 }
 
 Input_Record :: struct {
@@ -383,7 +384,7 @@ net_broadcast_lobby :: proc() {
 
 net_send_choices :: proc(slot: int) {
     p := &run.players[slot]
-    buf: [32]u8
+    buf: [48]u8
     w := message(buf[:], MSG_CHOICES)
     w_u8(&w, u8(p.choice_count))
     w_u8(&w, u8(p.rerolls))
@@ -393,6 +394,7 @@ net_send_choices :: proc(slot: int) {
         w_u8(&w, u8(c.kind))
         w_u8(&w, u8(c.weapon))
         w_u8(&w, u8(c.passive))
+        w_u8(&w, u8(c.special))
     }
     send_to(slot, CH_RELIABLE, &w)
 }
@@ -412,9 +414,9 @@ net_record_number :: proc(pos: Vector2, value: int, crit: bool) {
     }
 }
 
-net_record_trail :: proc(pos: Vector2, life: f32) {
+net_record_trail :: proc(pos: Vector2, life: f32, hue: u8) {
     if net.trails_n < len(net.trails) {
-        net.trails[net.trails_n] = {pos, life}
+        net.trails[net.trails_n] = {pos, life, hue}
         net.trails_n += 1
     }
 }
@@ -436,6 +438,7 @@ keep_string :: proc(s: string) -> string {
 view_cam: Vector2
 
 update_view_cam :: proc(dt: f32) {
+    update_view_zoom(dt)
     target := run.cam
     if is_online() {
         me := &run.players[net.slot]
@@ -610,7 +613,7 @@ host_receive :: proc(slot, channel: int, r: ^Reader) {
         if net.run_active && p.active && p.menu_open && p.rerolls > 0 {
             p.rerolls -= 1
             unlock(.Reset_To_Defaults)
-            roll_choices(p)
+            roll_choices(p, false)
             net_send_choices(slot)
         }
     }
@@ -692,9 +695,16 @@ send_snapshot :: proc(slot: int) {
         if !p.active {
             continue
         }
-        w_u8(&w, (p.down ? 1 : 0) | (p.menu_open ? 2 : 0) | (p.remote ? 4 : 0))
+        w_u8(&w, (p.down ? 1 : 0) | (p.menu_open ? 2 : 0) | (p.remote ? 4 : 0) | (p.stealth > 0 ? 8 : 0))
         w_f32(&w, p.pos.x)
         w_f32(&w, p.pos.y)
+        w_f32(&w, p.facing.x)
+        w_f32(&w, p.facing.y)
+        w_f32(&w, p.fog.x)
+        w_f32(&w, p.fog.y)
+        w_f32(&w, p.train)
+        w_u16(&w, transmute(u16)p.specials)
+        w_u8(&w, u8(p.early))
         w_f32(&w, p.hp)
         w_f32(&w, p.max_hp)
         w_f32(&w, p.iframes)
@@ -709,13 +719,13 @@ send_snapshot :: proc(slot: int) {
         for level in p.passives {
             w_u8(&w, u8(level))
         }
-        evolved: u8
+        evolved: u32
         for ev, k in p.evolved {
             if ev {
-                evolved |= 1 << u8(k)
+                evolved |= 1 << u32(k)
             }
         }
-        w_u8(&w, evolved)
+        w_u32(&w, evolved)
         w_u8(&w, u8(p.weapon_count))
         for k in 0 ..< MAX_WEAPON_SLOTS {
             w_u8(&w, u8(p.weapon_order[k]))
@@ -739,7 +749,9 @@ send_snapshot :: proc(slot: int) {
         }
         w_u16(&w, u16(i))
         w_u8(&w, u8(e.kind))
-        w_u8(&w, (e.elite ? 1 : 0) | (e.flash > 0 ? 2 : 0) | u8(clamp(e.phase, 0, 3)) << 2)
+        status := (e.freeze > 0 ? 16 : 0) | (e.confuse > 0 ? 32 : 0) | (e.tilt > 0 ? 64 : 0) | (e.slow > 0 ? 128 : 0)
+        w_u8(&w, (e.elite ? 1 : 0) | (e.flash > 0 ? 2 : 0) | u8(clamp(e.phase, 0, 3)) << 2 | u8(status))
+        w_u8(&w, u8(min(e.shred, 10)))
         w_rel(&w, e.pos, origin)
         count += 1
     }
@@ -830,6 +842,7 @@ send_snapshot :: proc(slot: int) {
         }
         w_rel(&w, ev.pos, origin)
         w_u8(&w, u8(clamp(ev.life * 100, 0, 255)))
+        w_u8(&w, ev.hue)
         count += 1
     }
     w_patch_u16(&w, at, u16(count))
@@ -908,10 +921,11 @@ client_receive :: proc(channel: int, r: ^Reader) {
             kind := r_u8(r)
             weapon := r_u8(r)
             passive := r_u8(r)
-            if kind >= len(Choice_Kind) || weapon >= len(Weapon) || passive >= len(Passive) {
+            special := r_u8(r)
+            if kind >= len(Choice_Kind) || weapon >= len(Weapon) || passive >= len(Passive) || special >= len(Special) {
                 r.bad = true
             } else {
-                p.choices[i] = {kind = Choice_Kind(kind), weapon = Weapon(weapon), passive = Passive(passive)}
+                p.choices[i] = {kind = Choice_Kind(kind), weapon = Weapon(weapon), passive = Passive(passive), special = Special(special)}
             }
         }
         if !r.bad {
@@ -979,7 +993,16 @@ decode_snapshot :: proc(r: ^Reader) {
         p.down = pf & 1 != 0
         p.menu_open = pf & 2 != 0
         p.remote = pf & 4 != 0
+        p.stealth = pf & 8 != 0 ? 1 : 0
         pos := Vector2{r_f32(r), r_f32(r)}
+        facing := Vector2{r_f32(r), r_f32(r)}
+        if i != net.slot {
+            p.facing = facing
+        }
+        p.fog = {r_f32(r), r_f32(r)}
+        p.train = r_f32(r)
+        p.specials = transmute(bit_set[Special; u16])r_u16(r)
+        p.early = Weapon(min(r_u8(r), u8(len(Weapon) - 1)))
         p.hp = r_f32(r)
         p.max_hp = r_f32(r)
         p.iframes = r_f32(r)
@@ -994,9 +1017,9 @@ decode_snapshot :: proc(r: ^Reader) {
         for &level in p.passives {
             level = min(int(r_u8(r)), MAX_LEVEL)
         }
-        evolved := r_u8(r)
+        evolved := r_u32(r)
         for &ev, k in p.evolved {
-            ev = evolved & (1 << u8(k)) != 0
+            ev = evolved & (1 << u32(k)) != 0
         }
         p.weapon_count = min(int(r_u8(r)), MAX_WEAPON_SLOTS)
         for k in 0 ..< MAX_WEAPON_SLOTS {
@@ -1025,6 +1048,7 @@ decode_snapshot :: proc(r: ^Reader) {
         i := int(r_u16(r))
         kind := r_u8(r)
         ef := r_u8(r)
+        shred := int(r_u8(r))
         pos := r_rel(r, origin)
         if r.bad || i >= MAX_ENEMIES || kind >= len(Enemy_Kind) {
             r.bad = true
@@ -1038,7 +1062,12 @@ decode_snapshot :: proc(r: ^Reader) {
         e.kind = k
         e.elite = ef & 1 != 0
         e.flash = ef & 2 != 0 ? 0.1 : 0
-        e.phase = int(ef >> 2)
+        e.phase = int(ef >> 2) & 3
+        e.freeze = ef & 16 != 0 ? 0.1 : 0
+        e.confuse = ef & 32 != 0 ? 0.1 : 0
+        e.tilt = ef & 64 != 0 ? 0.1 : 0
+        e.slow = ef & 128 != 0 ? 0.3 : 0
+        e.shred = shred
         e.radius = ENEMY_INFO[k].radius * (e.elite ? 1.5 : 1)
         if e.pos == {} {
             e.pos = pos
@@ -1149,10 +1178,11 @@ decode_snapshot :: proc(r: ^Reader) {
     for _ in 0 ..< count {
         pos := r_rel(r, origin)
         life := f32(r_u8(r)) / 100
+        hue := r_u8(r)
         if r.bad {
             break
         }
-        add_trail_point(0, pos, max(life, 0.05))
+        add_trail_point(0, pos, max(life, 0.05), hue % 4)
     }
     sfx := r_u32(r)
     if !r.bad {
@@ -1298,7 +1328,7 @@ draw_online_level_up :: proc() {
         } else if reroll && p.rerolls > 0 {
             p.rerolls -= 1
             unlock(.Reset_To_Defaults)
-            roll_choices(p)
+            roll_choices(p, false)
             g.menu_index = 0
         }
     } else if is_client() && net.menu_open {

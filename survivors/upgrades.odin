@@ -22,7 +22,7 @@ begin_level_up :: proc() {
     set_screen(.Level_Up)
 }
 
-roll_choices :: proc(p: ^Player) {
+roll_choices :: proc(p: ^Player, fresh := true) {
     pool: [len(Weapon) + len(Passive)]Choice
     n := 0
     for w in Weapon {
@@ -52,15 +52,190 @@ roll_choices :: proc(p: ^Player) {
     }
 
     want := 3 + (p.passives[.HDR] >= 3 ? 1 : 0)
+    if p.short_picks > 0 {
+        // Pre-Order Bonus: the price is a couple of thin menus
+        want = 2
+        if fresh {
+            p.short_picks -= 1
+        }
+    }
     p.choice_count = min(n, want)
     for i in 0 ..< p.choice_count {
         p.choices[i] = pool[i]
     }
+
+    // Now and then a cursed card, and in co-op a teamwork card, takes a slot
+    offer_special :: proc(p: ^Player, coop: bool, want: int) {
+        options: [len(Special)]Special
+        n := 0
+        for s in Special {
+            if SPECIAL_INFO[s].coop == coop && special_allowed(p, s) {
+                options[n] = s
+                n += 1
+            }
+        }
+        if n == 0 {
+            return
+        }
+        c := Choice{kind = .Special, special = options[rng_int(&run.rng, n)]}
+        if p.choice_count < want {
+            p.choices[p.choice_count] = c
+            p.choice_count += 1
+        } else if p.choice_count > 0 {
+            // Replace the last card that isn't already special
+            for i := p.choice_count - 1; i >= 0; i -= 1 {
+                if p.choices[i].kind != .Special {
+                    p.choices[i] = c
+                    break
+                }
+            }
+        }
+    }
+    if rng_chance(&run.rng, 0.22) {
+        offer_special(p, false, want)
+    }
+    if active_players() > 1 && rng_chance(&run.rng, 0.3) {
+        offer_special(p, true, want)
+    }
+
     // Everything maxed out: offer the consolation prizes
     if p.choice_count == 0 {
         p.choices[0] = {kind = .Heal}
         p.choices[1] = {kind = .Bloom}
         p.choice_count = 2
+    }
+}
+
+special_allowed :: proc(p: ^Player, s: Special) -> bool {
+    info := SPECIAL_INFO[s]
+    if info.once && s in p.specials {
+        return false
+    }
+    if info.coop && active_players() < 2 {
+        return false
+    }
+    switch s {
+    case .Uncap_Bloom:
+        return run.bloom < BLOOM_MAX && run.bloom_bonus < 3 && !run.perf_mode
+    case .Day_One_Patch:
+        return p.weapon_count >= 2
+    case .Pre_Order_Bonus:
+        return p.short_picks == 0
+    case .Early_Access:
+        return p.weapon_count < MAX_WEAPON_SLOTS
+    case .Season_Pass:
+        return true
+    case .Performance_Mode:
+        return !run.perf_mode
+    case .Screen_Share:
+        return p.weapons[.Bloom_Aura] > 0
+    case .Party_Chat, .Revive_Token:
+        return true
+    case .Crossplay:
+        _, ok := crossplay_weapon(p)
+        return ok
+    }
+    return false
+}
+
+// Crossplay: a weapon the furthest teammate has more levels in than you
+crossplay_weapon :: proc(p: ^Player) -> (Weapon, bool) {
+    far: ^Player
+    far_d: f32 = -1
+    for &other in run.players {
+        if !other.active || &other == p {
+            continue
+        }
+        d := length_sq(other.pos - p.pos)
+        if d > far_d {
+            far_d = d
+            far = &other
+        }
+    }
+    if far == nil {
+        return .Bloom_Aura, false
+    }
+    for k in 0 ..< far.weapon_count {
+        w := far.weapon_order[k]
+        if far.weapons[w] > p.weapons[w] && (p.weapons[w] > 0 || p.weapon_count < MAX_WEAPON_SLOTS) {
+            return w, true
+        }
+    }
+    return .Bloom_Aura, false
+}
+
+apply_special :: proc(p: ^Player, s: Special) {
+    p.specials += {s}
+    switch s {
+    case .Uncap_Bloom:
+        run.bloom_bonus += 1
+        level_up_bloom()
+        chat_post(BLOOM_BRO, "UNCAPPED. i can feel it in my eyes :sunny:")
+    case .Day_One_Patch:
+        // Same total (plus two), shuffled between your weapons
+        total := 2
+        for k in 0 ..< p.weapon_count {
+            total += p.weapons[p.weapon_order[k]]
+            p.weapons[p.weapon_order[k]] = 1
+        }
+        total -= p.weapon_count
+        for total > 0 {
+            w := p.weapon_order[rng_int(&run.rng, p.weapon_count)]
+            if p.weapons[w] < MAX_LEVEL {
+                p.weapons[w] += 1
+                total -= 1
+            } else {
+                // Is everything full?
+                full := true
+                for k in 0 ..< p.weapon_count {
+                    if p.weapons[p.weapon_order[k]] < MAX_LEVEL {
+                        full = false
+                    }
+                }
+                if full {
+                    break
+                }
+            }
+        }
+        chat_post(PAM, "patch 1.0.5: rebalanced everything. you're welcome :scroll:")
+    case .Pre_Order_Bonus:
+        spawn_pickup(.GPU_Drop, p.pos + {50, 0})
+        p.short_picks = 2
+        chat_post(HAYDEN, "PRE-ORDERED. DAY ONE. NO REGRETS :train:")
+    case .Early_Access:
+        options: [len(Weapon)]Weapon
+        n := 0
+        for w in Weapon {
+            if p.weapons[w] == 0 {
+                options[n] = w
+                n += 1
+            }
+        }
+        if n > 0 {
+            w := options[rng_int(&run.rng, n)]
+            for _ in 0 ..< 3 {
+                give_weapon(p, w)
+            }
+            p.early = w
+        }
+        chat_post(LENNY, "early access build. it crashes a bit. it's fine")
+    case .Season_Pass:
+        p.season_timer = 0
+        chat_post(HAYDEN, "SEASON PASS ACQUIRED. 100 TIERS OF HYPE :train:")
+    case .Performance_Mode:
+        run.perf_mode = true
+        chat_post(FRAN, "performance mode. FINALLY. bloom: low. frames: many")
+    case .Screen_Share:
+        chat_post(BLOOM_BRO, "sharing my screen. and my glow :sunny:")
+    case .Party_Chat:
+        chat_post(HAYDEN, "PARTY CHAT IS LIVE :fire:")
+    case .Revive_Token:
+        chat_post(MORGAN, "revive tokens issued. please use them responsibly")
+    case .Crossplay:
+        if w, ok := crossplay_weapon(p); ok {
+            give_weapon(p, w)
+        }
+        chat_post(ANDY, "well, actually, crossplay was always possible")
     }
 }
 
@@ -70,7 +245,7 @@ choice_owned :: proc(p: ^Player, c: Choice) -> bool {
         return p.weapons[c.weapon] > 0
     case .Passive:
         return p.passives[c.passive] > 0
-    case .Heal, .Bloom:
+    case .Heal, .Bloom, .Special:
     }
     return false
 }
@@ -85,6 +260,12 @@ apply_choice :: proc(p: ^Player, c: Choice) {
         p.hp = p.max_hp
     case .Bloom:
         run.score += 1000 * f64(score_multiplier())
+    case .Special:
+        apply_special(p, c.special)
+    }
+    // Shader Precompile: a burst of speed after every pick
+    if p.passives[.Shader_Precompile] > 0 {
+        p.precompile = 10
     }
 }
 
@@ -98,6 +279,8 @@ choice_title :: proc(c: Choice) -> string {
         return "Clear Shader Cache"
     case .Bloom:
         return "Bloom Bro's Blessing"
+    case .Special:
+        return SPECIAL_INFO[c.special].name
     }
     return ""
 }
@@ -112,6 +295,8 @@ choice_description :: proc(c: Choice) -> string {
         return "Restores all your health. Stutters for a second, then smooth."
     case .Bloom:
         return "+1,000 score (times your bloom multiplier)."
+    case .Special:
+        return SPECIAL_INFO[c.special].description
     }
     return ""
 }
@@ -128,6 +313,9 @@ choice_change :: proc(p: ^Player, c: Choice, buf: []u8) -> string {
         max_name = PASSIVE_INFO[c.passive].max_name
     case .Heal, .Bloom:
         return "Apply"
+    case .Special:
+        info := SPECIAL_INFO[c.special]
+        return info.cursed ? "Cursed" : "Co-op"
     }
     to = from + 1
     to_name := QUALITY_NAMES[to]
@@ -150,6 +338,8 @@ choice_colour :: proc(c: Choice) -> Colour {
         return COL_GOOD
     case .Bloom:
         return COL_SUN
+    case .Special:
+        return SPECIAL_INFO[c.special].cursed ? COL_BAD : Colour{110, 200, 255, 255}
     }
     return COL_TEXT
 }
@@ -167,7 +357,7 @@ draw_level_up_screen :: proc() {
     } else if reroll {
         p.rerolls -= 1
         unlock(.Reset_To_Defaults)
-        roll_choices(p)
+        roll_choices(p, false)
         g.menu_index = 0
     }
 }
@@ -223,6 +413,14 @@ draw_level_up :: proc(p: ^Player, index: int, dim: u8) -> (pick: int, reroll: bo
         colour := choice_colour(c)
         slate.draw_rectangle_rounded({r.x + 12, r.y + 14, 8, r.height - 28}, 0.5, 6, colour)
         draw_label(font_black, choice_title(c), {r.x + 32, r.y + 10}, 19, COL_TEXT)
+        if c.kind == .Special {
+            tw, _ := slate.measure_text(font_black, choice_title(c), 19)
+            info := SPECIAL_INFO[c.special]
+            tag := info.cursed ? "CURSED" : "CO-OP"
+            tag_colour := info.cursed ? COL_BAD : Colour{110, 200, 255, 255}
+            slate.draw_rectangle_rounded({r.x + 42 + tw, r.y + 12, 58, 18}, 0.4, 6, fade(tag_colour, 0.25))
+            text_centred(font_black, tag, {r.x + 71 + tw, r.y + 14}, 11, tag_colour)
+        }
         if c.kind == .Weapon && p.weapons[c.weapon] == MAX_LEVEL - 1 && WEAPON_INFO[c.weapon].evolves {
             hint: [96]u8
             draw_label(font_bold, fmt.bprintf(hint[:], "max with %s + a GPU drop = evolution", PASSIVE_INFO[WEAPON_INFO[c.weapon].partner].name), {r.x + 32, r.y + 54}, 12, COL_WARN)

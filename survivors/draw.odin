@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:math"
 
 import slate "../slate/src"
+import "vendor:raylib/rlgl"
 
 // =============================================================================
 // Drawing the arena (world space -> 1280x720 layout space) and the HUD
@@ -14,11 +15,52 @@ to_screen :: proc(world: Vector2) -> Vector2 {
 }
 
 on_screen :: proc(world: Vector2, margin: f32) -> bool {
-    s := to_screen(world)
-    return s.x > -margin && s.y > -margin && s.x < f32(VIRTUAL_W) + margin && s.y < f32(VIRTUAL_H) + margin
+    // Zoomed out (Field of View), more of the world fits on screen
+    d := world - view_cam
+    hw := f32(VIRTUAL_W) * 0.5 / view_zoom + margin
+    hh := f32(VIRTUAL_H) * 0.5 / view_zoom + margin
+    return abs(d.x) < hw && abs(d.y) < hh
+}
+
+// Field of View: each level zooms out 6%
+world_zoom_for :: proc(fov: int) -> f32 {
+    return 1 / (1 + 0.06 * f32(fov))
+}
+
+widest_fov :: proc() -> int {
+    best := 0
+    for p in run.players {
+        if p.active {
+            best = max(best, p.passives[.Field_Of_View])
+        }
+    }
+    return best
+}
+
+view_zoom: f32 = 1
+
+update_view_zoom :: proc(dt: f32) {
+    fov := widest_fov()
+    if is_online() {
+        fov = run.players[net.slot].passives[.Field_Of_View]
+    }
+    target := world_zoom_for(fov)
+    view_zoom += (target - view_zoom) * min(dt * 2, 1)
 }
 
 draw_world :: proc() {
+    // Everything in the world is drawn around the screen centre, scaled by the zoom
+    rlgl.DrawRenderBatchActive()
+    rlgl.PushMatrix()
+    rlgl.Translatef(SCREEN_CENTRE.x, SCREEN_CENTRE.y, 0)
+    rlgl.Scalef(view_zoom, view_zoom, 1)
+    rlgl.Translatef(-SCREEN_CENTRE.x, -SCREEN_CENTRE.y, 0)
+    draw_world_scaled()
+    rlgl.DrawRenderBatchActive()
+    rlgl.PopMatrix()
+}
+
+draw_world_scaled :: proc() {
     draw_floor()
 
     // Lumens
@@ -49,7 +91,8 @@ draw_world :: proc() {
             continue
         }
         k := t.life / t.max
-        slate.draw_circle(to_screen(t.pos), 14 * (0.6 + 0.4 * k), fade({180, 160, 255, 255}, 0.45 * k))
+        colour := t.hue > 0 ? CHROMATIC_COLOURS[(t.hue - 1) % 3] : Colour{180, 160, 255, 255}
+        slate.draw_circle(to_screen(t.pos), 14 * (0.6 + 0.4 * k), fade(colour, 0.45 * k))
     }
 
     // Auras under everything else
@@ -63,6 +106,26 @@ draw_world :: proc() {
             inner := p.evolved[.Bloom_Aura] ? Colour{255, 250, 225, 120} : Colour{255, 230, 150, 70}
             slate.draw_circle_gradient(s, r, inner, {255, 210, 120, 0})
             slate.draw_circle_outline(s, r, 1.5, {255, 226, 140, 60})
+            if mate := share_target(&p); mate != nil {
+                ms := to_screen(mate.pos)
+                slate.draw_circle_gradient(ms, r * 0.6, fade(inner, 0.7), {255, 210, 120, 0})
+            }
+        }
+        if p.weapons[.Depth_Of_Field] > 0 {
+            // The focus ring, with a soft haze just outside it
+            f := focus_radius(&p)
+            haze := p.evolved[.Depth_Of_Field] ? Colour{200, 220, 255, 40} : Colour{170, 200, 240, 26}
+            slate.draw_ring(s, f, f + 60, 0, 360, 48, haze)
+            slate.draw_circle_outline(s, f, 1.5, {170, 200, 240, 90})
+        }
+        if p.weapons[.Volumetric_Fog] > 0 && p.fog != {} {
+            fs := to_screen(p.fog)
+            r := fog_radius(&p)
+            slate.draw_circle_gradient(fs, r, {200, 205, 220, 70}, {200, 205, 220, 0})
+            for k in 0 ..< 5 {
+                angle := p.spin * 0.3 + f32(k) * 1.26
+                slate.draw_circle_gradient(fs + from_angle(angle) * r * 0.45, r * 0.5, {210, 215, 228, 40}, {210, 215, 228, 0})
+            }
         }
         if p.weapons[.God_Rays] > 0 {
             level := weapon_level(&p, .God_Rays)
@@ -79,6 +142,32 @@ draw_world :: proc() {
     draw_enemies()
     draw_players()
 
+    // Hype trains and mirror copies ride above the crowd
+    for &p in run.players {
+        if !p.active || p.down {
+            continue
+        }
+        if level := p.weapons[.Hype_Train]; level > 0 {
+            for k := train_cars(level) - 1; k >= 0; k -= 1 {
+                at := to_screen(train_car_position(&p, k))
+                if k == 0 {
+                    slate.draw_circle_gradient(at, 30, {187, 143, 206, 110}, {187, 143, 206, 0})
+                    draw_emoji("train", at, 34)
+                } else {
+                    slate.draw_rectangle_rounded({at.x - 13, at.y - 10, 26, 20}, 0.3, 6, {187, 143, 206, 230})
+                    slate.draw_rectangle({at.x - 8, at.y - 6, 16, 6}, {240, 230, 250, 200})
+                }
+            }
+        }
+        if p.weapons[.Reflections] > 0 {
+            m := to_screen(mirror_position(&p))
+            colour := PLAYER_COLOURS[player_index(&p)]
+            slate.draw_rectangle_rounded({m.x - 14, m.y - 14, 28, 28}, 0.35, 8, fade(colour, 0.35))
+            slate.draw_rectangle_rounded_outline({m.x - 14, m.y - 14, 28, 28}, 0.35, 8, 1.5, {170, 230, 255, 180})
+            text_centred(font_black, "BB", m + {0, -6}, 12, {170, 230, 255, 200})
+        }
+    }
+
     // Projectiles
     for pr in run.projectiles {
         if !pr.alive || !on_screen(pr.pos, 60) {
@@ -93,6 +182,26 @@ draw_world :: proc() {
             k := 1 - clamp(pr.life / 0.45, 0, 1)
             slate.draw_circle_outline(s, pr.radius * (0.4 + 0.6 * k), 2, {255, 235, 200, u8(120 + 100 * k)})
             slate.draw_circle(s, 3, {255, 240, 220, 255})
+        case .Shard:
+            size := pr.radius
+            slate.draw_circle_gradient(s, size * 2, {120, 220, 170, 90}, {120, 220, 170, 0})
+            slate.draw_polygon_regular(s, 3, size, pr.spin * 40, {170, 250, 210, 255})
+        case .Halo:
+            fade_in := clamp(pr.life * 2, 0, 1) * clamp((3 - pr.life) * 3, 0, 1)
+            slate.draw_circle_gradient(s, pr.radius, fade({20, 14, 34, 255}, 0.75 * fade_in), {20, 14, 34, 0})
+            slate.draw_circle_outline(s, pr.radius, 1.5, fade({150, 130, 190, 255}, 0.5 * fade_in))
+        case .Static:
+            alpha := clamp(pr.life * 2, 0, 1)
+            slate.draw_circle(s, pr.radius, fade({200, 200, 210, 255}, 0.12 * alpha))
+            // Slowly turning specks (calm, never a flicker)
+            for k in 0 ..< 14 {
+                angle := f32(k) * 2.4 + pr.spin * 0.05
+                d := pr.radius * (0.2 + 0.75 * f32((k * 7) % 10) / 10)
+                slate.draw_rectangle({s.x + math.cos(angle) * d, s.y + math.sin(angle) * d, 3, 3}, fade({230, 230, 235, 255}, 0.6 * alpha))
+            }
+        case .Leak:
+            slate.draw_circle_gradient(s, pr.radius * 1.6, {236, 112, 99, 70}, {236, 112, 99, 0})
+            draw_emoji("newspaper", s, pr.radius * 1.6)
         case .Letter:
             slate.draw_rectangle_rotated({s.x, s.y, 20, 14}, {10, 7}, pr.spin * 20, {235, 235, 240, 255})
             slate.draw_line(s + {-8, -5}, s + {0, 1}, 1.5, {120, 60, 60, 255})
@@ -153,23 +262,32 @@ draw_world :: proc() {
 }
 
 draw_floor :: proc() {
-    slate.draw_rectangle(Rectangle{0, 0, f32(VIRTUAL_W), f32(VIRTUAL_H)}, COL_FLOOR)
+    // The area the (possibly zoomed-out) view covers, in layout space
+    hw := f32(VIRTUAL_W) * 0.5 / view_zoom
+    hh := f32(VIRTUAL_H) * 0.5 / view_zoom
+    left := SCREEN_CENTRE.x - hw
+    top := SCREEN_CENTRE.y - hh
+    slate.draw_rectangle(Rectangle{left, top, hw * 2, hh * 2}, COL_FLOOR)
     tile: f32 = 96
-    ox := -math.mod(view_cam.x - SCREEN_CENTRE.x, tile)
-    oy := -math.mod(view_cam.y - SCREEN_CENTRE.y, tile)
-    if ox > 0 {ox -= tile}
-    if oy > 0 {oy -= tile}
-    for x := ox; x < f32(VIRTUAL_W); x += tile {
-        slate.draw_rectangle(Rectangle{x, 0, 1, f32(VIRTUAL_H)}, COL_FLOOR_LINE)
+    world_left := view_cam.x - hw
+    world_top := view_cam.y - hh
+    ox := left - math.mod(world_left, tile)
+    oy := top - math.mod(world_top, tile)
+    if ox > left {ox -= tile}
+    if oy > top {oy -= tile}
+    for x := ox; x < left + hw * 2; x += tile {
+        slate.draw_rectangle(Rectangle{x, top, 1, hh * 2}, COL_FLOOR_LINE)
     }
-    for y := oy; y < f32(VIRTUAL_H); y += tile {
-        slate.draw_rectangle(Rectangle{0, y, f32(VIRTUAL_W), 1}, COL_FLOOR_LINE)
+    for y := oy; y < top + hh * 2; y += tile {
+        slate.draw_rectangle(Rectangle{left, y, hw * 2, 1}, COL_FLOOR_LINE)
     }
     // Scattered "dead pixels" so movement reads on an empty floor
-    base_x := int(math.floor((view_cam.x - SCREEN_CENTRE.x) / tile))
-    base_y := int(math.floor((view_cam.y - SCREEN_CENTRE.y) / tile))
-    for ty in base_y - 1 ..= base_y + 9 {
-        for tx in base_x - 1 ..= base_x + 14 {
+    base_x := int(math.floor(world_left / tile))
+    base_y := int(math.floor(world_top / tile))
+    tiles_x := int(hw * 2 / tile) + 2
+    tiles_y := int(hh * 2 / tile) + 2
+    for ty in base_y - 1 ..= base_y + tiles_y {
+        for tx in base_x - 1 ..= base_x + tiles_x {
             h := u32(tx * 73856093) ~ u32(ty * 19349663)
             h = h * 2654435761
             if h % 7 != 0 {
@@ -190,7 +308,14 @@ draw_enemies :: proc() {
         s := to_screen(e.pos)
         info := ENEMY_INFO[e.kind]
         pop: f32 = 1 + (e.flash > 0 ? 0.15 : 0)
+        if e.tilt > 0 {
+            pop *= 0.72 // Tilt-Shift miniatures
+        }
         r := e.radius * pop
+        if e.slow > 0 && !save.reduced_effects {
+            // Out of focus: a soft double image
+            slate.draw_circle(s + {3, 2}, r * 1.1, {170, 200, 240, 40})
+        }
 
         if e.elite {
             slate.draw_circle_gradient(s, r * 2, {255, 200, 90, 90}, {255, 200, 90, 0})
@@ -237,6 +362,15 @@ draw_enemies :: proc() {
         if e.flash > 0 && !save.reduced_effects {
             slate.draw_circle(s, r, {255, 255, 255, 60})
         }
+        if e.freeze > 0 {
+            slate.draw_circle_outline(s, r + 3, 2, {150, 210, 255, 200})
+        }
+        if e.confuse > 0 {
+            text_centred(font_black, "?", s + {r * 0.8, -r * 1.6}, 14, {220, 225, 235, 220})
+        }
+        if e.shred > 0 {
+            slate.draw_rectangle({s.x - r, s.y + r + 3, r * 2 * f32(e.shred) / 10, 3}, {200, 230, 255, 200})
+        }
     }
 }
 
@@ -272,6 +406,9 @@ draw_players :: proc() {
 
         // Blink while invulnerable, at a calm 4Hz, and not at all with reduced effects
         visible := p.iframes <= 0 || save.reduced_effects || math.mod(p.iframes, 0.25) > 0.1
+        if is_hidden(&p) {
+            colour = fade(colour, 0.35) // Lurker Mode
+        }
         if visible {
             slate.draw_circle_gradient(s, 34, fade(colour, 0.35), fade(colour, 0))
             slate.draw_rectangle_rounded({s.x - 15, s.y - 15, 30, 30}, 0.35, 8, colour)
@@ -328,6 +465,8 @@ draw_hud :: proc() {
         text_right(font_bold, "sunglasses on (-3 bloom)", {f32(VIRTUAL_W) - 14, 78}, 12, COL_LINK)
     } else if run.patch > 0 {
         text_right(font_bold, "day-one patch: bloom -40%", {f32(VIRTUAL_W) - 14, 78}, 12, COL_LINK)
+    } else if run.perf_mode {
+        text_right(font_bold, "performance mode: bloom held at Low", {f32(VIRTUAL_W) - 14, 78}, 12, COL_GOOD)
     }
 
     // Loadout for each player
@@ -346,9 +485,11 @@ draw_hud :: proc() {
             name := p.evolved[w] ? info.evolution : info.name
             line: [64]u8
             nerfed := p.nerf_timer > 0 && p.nerfed == w
-            colour := nerfed ? COL_BAD : info.colour
+            crashed := early_crashed(&p, w)
+            colour := nerfed || crashed ? COL_BAD : info.colour
+            note := nerfed ? " (nerfed)" : (crashed ? " (crashed)" : "")
             slate.draw_rectangle_rounded({14, y + 3, 6, 10}, 0.5, 4, colour)
-            draw_label(font_bold, fmt.bprintf(line[:], "%s  %s%s", name, QUALITY_NAMES[p.weapons[w]], nerfed ? " (nerfed)" : ""), {26, y}, 12, fade(COL_TEXT, 0.85))
+            draw_label(font_bold, fmt.bprintf(line[:], "%s  %s%s", name, QUALITY_NAMES[p.weapons[w]], note), {26, y}, 12, fade(COL_TEXT, 0.85))
             y += 16
         }
         if p.passive_count > 0 {

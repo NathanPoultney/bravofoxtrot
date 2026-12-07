@@ -84,13 +84,18 @@ add_xp :: proc(amount: int) {
             run.pending_levels += 1
         }
         level_up_bloom()
+        for &pl in run.players {
+            if pl.active && .Party_Chat in pl.specials {
+                pl.party = 5
+            }
+        }
     }
 }
 
 // Every level-up turns the bloom up a quarter of a tier
 level_up_bloom :: proc() {
     before := bloom_tier(run.bloom)
-    run.bloom = min(f32(run.level - 1) * 0.25, BLOOM_MAX)
+    run.bloom = min(f32(run.level - 1) * 0.25 + run.bloom_bonus, BLOOM_MAX)
     after := bloom_tier(run.bloom)
     if after != before {
         chat_post(BLOOM_LEVEL_LINES[after].author, BLOOM_LEVEL_LINES[after].text)
@@ -193,7 +198,19 @@ open_chest :: proc(p: ^Player) {
         case .Ray_Tracing:
             unlock(.Evolve_Path)
             chat_post(ANDY, "well, actually, path tracing is just ray tracing with commitment issues")
-        case .God_Rays, .Chromatic, .Motion_Blur, .Film_Grain, .Screen_Shake:
+        case .God_Rays:
+            chat_post(BLOOM_BRO, "VOLUMETRIC GODRAYS. the light goes all the way to the edge now")
+        case .Chromatic:
+            chat_post(HAYDEN, "RGB GAMING. +30 FPS. SCIENTIFICALLY PROVEN :fire:")
+        case .Motion_Blur:
+            chat_post(FRAN, "24fps. cinematic. i hate it here")
+        case .Film_Grain:
+            chat_post(LOU, ":ghost:")
+        case .Screen_Shake:
+            chat_post(ANDY, "well, actually, earthquakes come with aftershocks. look it up")
+        case .Depth_Of_Field:
+            chat_post(BLOOM_BRO, "tilt-shift mode. they're all so tiny :sparkles:")
+        case .Ambient_Occlusion, .Anti_Aliasing, .Tessellation, .Frame_Gen, .Reflections, .Volumetric_Fog, .Hype_Train, .The_Leak, .Well_Actually:
         }
         return
     }
