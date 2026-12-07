@@ -30,6 +30,12 @@ register :: proc() {
 init :: proc() {
     game_init()
 
+    // Slate's dev terminal (the ` key) is see-through by default, which is
+    // unreadable over a busy chat feed
+    theme := slate.terminal_get_theme()
+    theme.panel_background = {0x12, 0x14, 0x18, 240}
+    slate.terminal_set_theme(theme)
+
     slate.register_scene("bravofoxtrot:main", slate.Scene {
         is_opaque   = true,
         is_blocking = true,
@@ -40,6 +46,9 @@ init :: proc() {
 }
 
 on_step :: proc(dt: f32) {
+    if dev_terminal_pauses_game() {
+        return
+    }
     g.time += dt
     update_render_scale()
     mouse, _ := slate.get_mouse_virtual_position(scene_canvas)
@@ -138,4 +147,19 @@ on_draw :: proc(dt, alpha: f32) {
         offset = {sin32(g.time * 90) * g.shake * 14, sin32(g.time * 70 + 1) * g.shake * 10}
     }
     bloom_present(level, g.time, offset)
+}
+
+// The whole game freezes while Slate's dev terminal (the ` key) is open. It
+// swallows all input, so otherwise the channel would carry on deleting quotes
+// you can't snip.
+@(private = "file")
+terminal_was_open: bool
+
+dev_terminal_pauses_game :: proc() -> bool {
+    open := slate.terminal_is_open()
+    if open && !terminal_was_open && g.screen == .Canyon {
+        platform_set_mouse_locked(false) // click to grab it again afterwards
+    }
+    terminal_was_open = open
+    return open
 }
